@@ -84,6 +84,8 @@ typedef struct {
 } World;
 
 void world_init(World *world);
+/* Reposiciona o cenário em um local salvo, recalculando limites e câmera. */
+void world_place(World *world, WorldLocation location, Vector2 feet);
 void world_assets_load(WorldAssets *assets);
 void world_assets_unload(WorldAssets *assets);
 Vector2 world_spawn(void);

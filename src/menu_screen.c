@@ -134,6 +134,8 @@ MenuAction menu_screen_update(MenuScreen *screen, bool accept_input)
         return MENU_ACTION_NONE;
     }
     if (input_confirm_pressed()) return MENU_ACTION_CAMPAIGN;
+    if (IsKeyPressed(KEY_BACKSPACE)) return MENU_ACTION_NEW_GAME;
+    if (IsKeyPressed(KEY_F6)) return MENU_ACTION_LEADERBOARD;
     if (input_start_pressed() || input_back_pressed()) return MENU_ACTION_EXIT;
     return MENU_ACTION_NONE;
 }
@@ -214,9 +216,15 @@ void menu_screen_draw(const UiTheme *ui, const MenuScreen *screen, const Selecti
         draw_mascot(screen);
     }
     if (fmodf(screen->ui_time, 1.2f) < 0.8f) {
-        selection_ui_pixel_box(ui, fonts, input_gamepad_active() ? "Pressione A" : "Pressione ENTER", (Rectangle){402,646,480,40},
-                               30, (Color){242,232,188,255});
-        selection_ui_pixel_box(ui, fonts, input_gamepad_active() ? "Pressione A" : "Pressione ENTER", (Rectangle){400,644,480,40}, 30, INK);
+        const char *prompt = input_gamepad_active()
+            ? "Pressione A" : "ENTER: jogar  |  BACKSPACE: novo save";
+        int prompt_width = input_gamepad_active() ? 480 : 680;
+        int prompt_x = (1280 - prompt_width) / 2;
+        Rectangle shadow = {(float)prompt_x, 644, (float)prompt_width, 40};
+        Rectangle box = {(float)prompt_x + 2, 646, (float)prompt_width - 4, 40};
+        selection_ui_pixel_box(ui, fonts, prompt, shadow, 30, (Color){242,232,188,255});
+        box.x = (float)prompt_x;
+        selection_ui_pixel_box(ui, fonts, prompt, box, 30, INK);
     }
 }
 

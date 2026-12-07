@@ -24,7 +24,13 @@ typedef struct {
     bool input_blocked;
 } MenuScreen;
 
-typedef enum { MENU_ACTION_NONE, MENU_ACTION_CAMPAIGN, MENU_ACTION_EXIT } MenuAction;
+typedef enum {
+    MENU_ACTION_NONE,
+    MENU_ACTION_CAMPAIGN,      /* ENTER inicia a partida ou abre os saves. */
+    MENU_ACTION_NEW_GAME,      /* BACKSPACE força uma nova campanha. */
+    MENU_ACTION_LEADERBOARD,   /* F6 abre os rankings. */
+    MENU_ACTION_EXIT
+} MenuAction;
 
 void menu_screen_init(MenuScreen *screen);
 MenuAction menu_screen_update(MenuScreen *screen, bool accept_input);

@@ -196,6 +196,15 @@ foreach(audio_target plants_x_plants selection_scene_check menu_screen_check
     endif()
 endforeach()
 
+# O menu geral e os saves acompanham os alvos que usam o coordenador de telas.
+foreach(general_menu_target plants_x_plants selection_scene_check menu_screen_check
+        trainer_background_check name_entry_check exploration_hud_check)
+    if(TARGET ${general_menu_target})
+        target_sources(${general_menu_target} PRIVATE
+            src/general_menu.c src/item.c src/save_game.c src/save_select_screen.c)
+    endif()
+endforeach()
+
 # A abertura usa os mesmos módulos do executável principal.
 get_target_property(INTRO_CHECK_SOURCES plants_x_plants SOURCES)
 list(REMOVE_ITEM INTRO_CHECK_SOURCES src/main.c)
@@ -214,6 +223,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(intro_check PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# Menu geral: abertura por ESC, navegação, páginas, mouse e saídas.
+add_executable(general_menu_check EXCLUDE_FROM_ALL tools/check_general_menu.c ${INTRO_CHECK_SOURCES})
+target_include_directories(general_menu_check PRIVATE include)
+target_link_libraries(general_menu_check PRIVATE raylib)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(general_menu_check PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 # Regras compartilhadas da campanha, sem janela nem dependência da raylib.
 add_executable(battle_check EXCLUDE_FROM_ALL
     tools/check_battle.c src/plant.c src/plant_data.c src/battle.c src/ai.c)
@@ -228,6 +245,23 @@ add_executable(leaderboard_check EXCLUDE_FROM_ALL
 target_include_directories(leaderboard_check PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(leaderboard_check PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# Saves binários: gravação, leitura, resumos, slots e rejeição de corrupção.
+add_executable(save_game_check EXCLUDE_FROM_ALL
+    tools/check_save_game.c src/save_game.c src/plant.c src/plant_data.c src/item.c)
+target_include_directories(save_game_check PRIVATE include)
+target_link_libraries(save_game_check PRIVATE raylib)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(save_game_check PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# Integração do save com o coordenador de telas e bloqueios de contexto.
+add_executable(save_flow_check EXCLUDE_FROM_ALL tools/check_save_flow.c ${INTRO_CHECK_SOURCES})
+target_include_directories(save_flow_check PRIVATE include)
+target_link_libraries(save_flow_check PRIVATE raylib)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(save_flow_check PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # Central industrial com recursos reais e capturas OpenGL.
@@ -327,3 +361,17 @@ target_link_libraries(logic_setup_ui_check PRIVATE raylib)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(logic_setup_ui_check PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Cada verificação usa saves isolados e limpos: o fluxo ENTER -> carregar não
+# pode depender de arquivos deixados por outra execução ou pelo jogo real.
+foreach(save_test_target selection_scene_check menu_screen_check
+        trainer_background_check name_entry_check exploration_hud_check
+        intro_check battle_screen_check general_menu_check save_flow_check
+        relay_ui_check controls_check result_screen_check leaderboard_screen_check
+        battle_fx_check battle_flow_check logic_setup_ui_check)
+    if(TARGET ${save_test_target})
+        target_compile_definitions(${save_test_target} PRIVATE
+            PXP_SAVE_DIRECTORY="build/test_saves/${save_test_target}"
+            PXP_RESET_SAVES=1)
+    endif()
+endforeach()

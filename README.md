@@ -98,13 +98,22 @@ Os atributos e os golpes das espécies estão definidos em [`src/plant_data.c`](
 | Exploração | `WASD` / `Setas` | Movimentar o personagem |
 | Exploração | `Shift` | Correr |
 | Exploração | `E` | Interagir com objetos e personagens próximos |
+| Exploração | `F2` | Abrir a página Salvar do menu geral |
+| Exploração | `F3` | Abrir a página Carregar do menu geral |
+| Exploração e batalha | `Esc` / `F1` | Abrir o menu geral (pausa) |
+| Menu geral | `Setas` / `WASD` ou mouse | Navegar pelas opções |
+| Menu geral | `Enter` / `Espaço` ou clique | Abrir a opção selecionada |
+| Menu geral | `F5` | Abrir a página Time |
+| Menu geral | `F4` | Abrir a página Itens |
+| Menu geral | `E` (página Time) | Subir a planta selecionada uma posição |
+| Menu geral | `Esc` / `F1` / `B` | Fechar ou voltar ao menu principal |
 | Batalha: raiz ou Atacar | `1`, `2`, `3` | Escolher um dos três golpes |
 | Batalha: Trocar ou substituição obrigatória | `1`, `2`, `3`, `4` | Selecionar a planta que entra em campo |
 | Batalha | `Tab` | Exibir ou ocultar os atributos |
 | Diálogos e menus | `Enter` | Confirmar ou avançar o texto |
 | Áudio | `F9` | Ativar ou silenciar sons e música |
 | Exibição | `F11` | Alternar entre janela e tela cheia |
-| Menus e exploração | `Esc` | Voltar conforme o contexto |
+| Demais menus | `Esc` | Voltar conforme o contexto |
 
 Nos botões e cartões, pressione e solte o mouse sobre o mesmo controle para
 confirmar; soltar fora cancela o clique. As teclas numéricas também aceitam o
@@ -112,6 +121,38 @@ teclado numérico. O painel de atributos bloqueia ataques e trocas enquanto aber
 Na derrota, ESC ou Encerrar campanha abre uma confirmação com Continuar como
 opção inicial; somente confirmar Apagar progresso encerra a sessão. Uma resposta
 errada à pergunta de revanche continua encerrando a campanha imediatamente.
+
+### ⏸️ Menu geral
+
+Durante a exploração e as batalhas, `Esc` ou `F1` abre o **menu geral** e pausa o
+relógio da partida. As opções são **Time**, **Itens**, **Opções**, **Salvar**,
+**Sair para o menu** e **Sair do jogo**. Navegue com as setas/WASD ou com o mouse,
+confirme com `Enter`/`Espaço` ou clique e feche com `Esc`/`F1`. Os atalhos `F5` e
+`F4` abrem diretamente as páginas Time e Itens.
+
+- **Time** lista as plantas equipadas com vida e status ativos. Confirme uma
+  planta para ver os detalhes completos: atributos, status e golpes. Pressione
+  `E` para subir a planta selecionada uma posição; a planta que estava acima
+  desce. **Fora de batalha, a primeira planta da ordem é a que fica em campo**;
+  durante uma batalha, reordenar não troca a planta que está em campo.
+- **Itens** mostra a mochila com nome, descrição e quantidade. A partida começa
+  sem itens, e apenas os itens realmente obtidos aparecem na lista. Itens usáveis
+  podem ser aplicados; quando exigem uma planta como alvo, o menu abre a página
+  Time para escolher quem recebe o efeito. Itens sem uso válido exibem uma
+  mensagem e permanecem na mochila.
+- **Salvar** (`F2`) e **Carregar** (`F3`) oferecem três espaços persistidos em
+  `data/saves/slot1.sav` a `slot3.sav`. O arquivo guarda nome, personagem, time
+  com vida e status, inventário, fórmulas, progresso da história, localização e
+  estatísticas da partida. Salvar é bloqueado durante combates, diálogos,
+  desafios e interações; carregar usa as mesmas restrições e restaura a
+  exploração no ponto gravado. Se nenhum espaço estiver ocupado, a escolha é
+  ignorada e o primeiro espaço é usado automaticamente.
+- **Opções** ainda é uma página de estrutura. **Sair para o menu** encerra a
+  sessão e **Sair do jogo** fecha a janela.
+
+No menu inicial, `Enter` carrega um dos espaços existentes (ou começa uma nova
+campanha no primeiro espaço quando não há saves) e `Backspace` inicia uma nova
+campanha escolhendo entre os três espaços.
 
 Atalhos de visualização: **F8** compara versões do mapa na exploração e **F7**
 mostra a prévia do cenário na seleção de personagem. São ferramentas de inspeção.
@@ -130,7 +171,8 @@ O combate é organizado em turnos e privilegia a combinação entre os atributos
 - O jogador pode trocar a planta ativa, consumindo um turno.
 - A batalha termina quando todas as plantas de uma equipe são derrotadas.
 - Após uma derrota, acerte uma pergunta de lógica para repetir o encontro com
-  a equipe recuperada. Errar ou desistir encerra a campanha e apaga seu progresso.
+  a equipe recuperada. Errar ou desistir encerra a sessão em memória; os arquivos
+  salvos nos três espaços não são apagados.
 
 ### 🧠 Lógica proposicional nas mecânicas
 
@@ -237,6 +279,10 @@ plants-x-plants/
 ### Principais arquivos
 
 - [`src/game.c`](src/game.c) — coordenação das telas e do fluxo da aventura.
+- [`src/general_menu.c`](src/general_menu.c) — menu geral de pausa (time, itens, opções, salvar e saídas).
+- [`src/item.c`](src/item.c) — catálogo de itens, mochila e efeitos aplicáveis às plantas.
+- [`src/save_game.c`](src/save_game.c) — persistência binária dos três espaços de progresso.
+- [`src/save_select_screen.c`](src/save_select_screen.c) — escolha de espaço ao salvar, carregar ou iniciar.
 - [`src/world.c`](src/world.c) — exploração e interação com o cenário.
 - [`src/plant_data.c`](src/plant_data.c) — catálogo, atributos e golpes das plantas.
 - [`src/battle.c`](src/battle.c) — sistema de combate por turnos.

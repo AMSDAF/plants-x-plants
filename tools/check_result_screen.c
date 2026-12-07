@@ -176,24 +176,21 @@ int main(void)
     assert(game.screen == GAME_LEADERBOARD);
     key(&game,KEY_ENTER);
     assert(game.screen == GAME_TRAINER_SELECT);
-    /* ESC só abandona a sessão depois de confirmação explícita. */
+    /* ESC abre o menu geral; fechá-lo preserva o mundo. */
     game.screen = GAME_EXPLORATION; game.input_blocked = false;
     game.world.completed = false;
     world_snap_camera(&game.world,game.player.feet);
     World preserved = game.world;
     key(&game,KEY_ESCAPE);
-    assert(game.exit_confirm_open && game.exit_confirm_cursor == 0);
-    assert(game.screen == GAME_EXPLORATION);
+    assert(game.general_menu.open && game.screen == GAME_EXPLORATION);
     assert(memcmp(&preserved,&game.world,sizeof(preserved)) == 0);
-    key(&game,KEY_ENTER); /* A opção segura mantém a partida. */
-    assert(!game.exit_confirm_open && game.screen == GAME_EXPLORATION);
+    key(&game,KEY_ESCAPE);
+    assert(!game.general_menu.open && game.screen == GAME_EXPLORATION);
     assert(memcmp(&preserved,&game.world,sizeof(preserved)) == 0);
-    key(&game,KEY_ESCAPE); key(&game,KEY_ESCAPE);
-    assert(!game.exit_confirm_open && game.screen == GAME_EXPLORATION);
-    /* Os painéis internos continuam fechando com ESC, sem pedir saída. */
+    /* Os painéis internos continuam fechando com ESC, sem abrir o menu. */
     game.world.relay_panel_open = true;
     key(&game,KEY_ESCAPE);
-    assert(!game.world.relay_panel_open && !game.exit_confirm_open);
+    assert(!game.world.relay_panel_open && !game.general_menu.open);
     game.screen = GAME_BATTLE; game.input_blocked = false;
     game.battle_screen.setup_side = -1;
     game.battle_screen.battle.player_team = game.campaign.team;
@@ -204,26 +201,24 @@ int main(void)
     game.battle_screen.pending_action = BATTLE_PENDING_MOVE;
     game.battle_screen.action_timer = 10;
     key(&game,KEY_ESCAPE);
-    assert(game.exit_confirm_open && game.screen == GAME_BATTLE);
+    assert(game.general_menu.open && game.screen == GAME_BATTLE);
     BattleScreen paused = game.battle_screen;
     for (int i = 0; i < 4; i++) tick(&game);
     assert(memcmp(&paused,&game.battle_screen,sizeof(paused)) == 0);
-    capture(&game,1280,720,"exit_confirmation");
-    capture(&game,1920,1080,"exit_confirmation_1080p");
+    capture(&game,1280,720,"general_menu_battle");
+    capture(&game,1920,1080,"general_menu_battle_1080p");
     key(&game,KEY_ESCAPE);
-    assert(!game.exit_confirm_open && game.screen == GAME_BATTLE);
+    assert(!game.general_menu.open && game.screen == GAME_BATTLE);
     assert(game.battle_screen.action_timer <= paused.action_timer);
     game.battle_screen.pending_action = BATTLE_PENDING_NONE;
     game.battle_screen.menu = BATTLE_MENU_MOVES;
     key(&game,KEY_ESCAPE);
-    assert(!game.exit_confirm_open && game.battle_screen.menu == BATTLE_MENU_ROOT);
+    assert(!game.general_menu.open && game.battle_screen.menu == BATTLE_MENU_ROOT);
     key(&game,KEY_ESCAPE);
-    key(&game,KEY_RIGHT);
-    assert(game.exit_confirm_open && game.exit_confirm_cursor == 1);
-    /* Confirmação por clique. */
-    event(7,820,440); event(6,0,0); tick(&game);
-    event(5,0,0); tick(&game); tick(&game);
-    assert(!game.exit_confirm_open && game.screen == GAME_MENU);
+    assert(game.general_menu.open && game.screen == GAME_BATTLE);
+    game.general_menu.cursor = GENERAL_MENU_EXIT_TO_MENU;
+    key(&game,KEY_ENTER);
+    assert(!game.general_menu.open && game.screen == GAME_MENU);
     /* Vitória da Babosa entrega a chave e abre o aviso no estilo das placas. */
     game.screen = GAME_BATTLE; game.input_blocked = false;
     game.encounter = WORLD_ENCOUNTER_ALOE;

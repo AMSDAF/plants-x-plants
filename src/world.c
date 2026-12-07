@@ -389,6 +389,21 @@ void world_init(World *world)
     };
 }
 
+/* O salvamento guarda o local e os pés; a câmera e os limites vêm do cenário. */
+void world_place(World *world, WorldLocation location, Vector2 feet)
+{
+    if (!world) return;
+    if (location < 0 || location >= WORLD_LOCATION_COUNT) location = WORLD_EXTERIOR;
+    world->location = location;
+    world->bounds = exterior;
+    if (location != WORLD_EXTERIOR) {
+        Rectangle room = rooms[location].bounds;
+        world->bounds = (Rectangle){room.x + 24, room.y + 136,
+                                    room.width - 48, room.height - 174};
+    }
+    world_snap_camera(world, feet);
+}
+
 Vector2 world_spawn(void)
 {
     return (Vector2){576, 799};
@@ -455,6 +470,8 @@ static bool clicked(const UiPointer *pointer, Rectangle bounds)
 void world_update_relay_panel(World *world, const char *player_name)
 {
     if (!world->relay_panel_open || world->completed) return;
+    /* Os cliques são resolvidos aqui, mas só depois da soltura do botão. */
+    ui_pointer_update(&world->relay_pointer, true);
     if (input_back_pressed() || IsKeyPressed(KEY_ESCAPE) || clicked(&world->relay_pointer, close_relays)) {
         world->relay_panel_open = false;
         return;
@@ -477,7 +494,8 @@ void world_update_relay_panel(World *world, const char *player_name)
         }
     }
 
-    if (input_confirm_pressed() || IsKeyPressed(KEY_ENTER) || clicked(&world->relay_pointer, validate_relays)) {
+    /* ESPAÇO alterna um relé; só ENTER (ou o botão Validar) confirma a etapa. */
+    if (input_primary_pressed() || clicked(&world->relay_pointer, validate_relays)) {
         world->relay_attempts++;
         world->relay_rejected = !relay_stage_matches(world->relay_mask,world->relay_step);
         if (world->relay_rejected) return;

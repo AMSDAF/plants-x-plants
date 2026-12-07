@@ -690,7 +690,8 @@ int main(int argc, char **argv)
         assert(game.campaign.trainer==(Trainer)gender && game.player.trainer==(Trainer)gender);
         assert(strcmp(game.campaign.player_name,gender ? "João" : "Antônio")==0);
         key(&game,KEY_ESCAPE);
-        if (game.exit_confirm_open) key(&game,KEY_ESCAPE);
+        if (game.general_menu.open) key(&game,KEY_ESCAPE);
+        else if (game.exit_confirm_open) key(&game,KEY_ESCAPE);
         game.screen=GAME_TRAINER_SELECT; game.input_blocked=false;
         game.name_entry.progress=0;
         key(&game,KEY_ENTER); settle(&game);

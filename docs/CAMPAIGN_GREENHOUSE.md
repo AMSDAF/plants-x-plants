@@ -167,7 +167,7 @@ golpes lógicos confirmados, preservando chaves e objetivos. Cada nova derrota
 exige outra pergunta. Errar uma única resposta ou desistir na tela de derrota
 encerra a campanha: equipe, nome, fórmulas, recompensas e progresso do mundo
 são descartados. A tela informa a perda e oferece **Nova campanha** ou
-**Menu principal**. O progresso existe somente em memória; não há arquivo de save.
+**Menu principal**. Os espaços de save existentes não são apagados pela derrota.
 As estatísticas da tentativa também são descartadas no erro/desistência, sem
 gravar recorde. No acerto, o dano acumulado é preservado para o ranking; o relógio
 fica pausado na pergunta. **Nova campanha** passa pela tela de rankings.
@@ -190,14 +190,20 @@ equipe/fórmulas/progresso no acerto, perda da sessão no erro ou desistência,
 banco compartilhado, proteção de ESC após a derrota, espera pelo diálogo final, menu/reinício, teclado/mouse,
 resoluções, recursos ausentes e desenho imutável. Capturas em `build/result_preview/`.
 
-## Confirmação ao sair
+## Menu geral e salvamento
 
-ESC na exploração livre ou na raiz do combate abre **Sair da partida?**, com o
-aviso **O progresso não será salvo**. **Continuar jogando** é a opção inicial;
-ENTER confirma o foco, clique escolhe a ação e ESC cancela. **Sair para o menu**
-retorna à tela inicial, sem salvar. A exploração e os temporizadores do combate
-não avançam com o modal aberto. Diálogos, central e submenus conservam o ESC de
-fechamento; ele só pede confirmação quando a ação abandonaria a partida.
+ESC ou F1 na exploração e na raiz do combate abre o **menu geral** e pausa o
+relógio da partida. Ele oferece Time, Itens, Opções, Salvar, Sair para o menu e
+Sair do jogo. Diálogos, central, editor lógico e submenus conservam o ESC de
+fechamento sem abrir o menu.
+
+Salvar (F2) e Carregar (F3) usam três espaços em `data/saves/`. O arquivo guarda
+nome, personagem, time com HP e status, inventário, fórmulas, perguntas vistas,
+flags e localização do mundo, além do cronômetro e do dano. A gravação é
+bloqueada durante combates, diálogos, desafios e interações; carregar restaura a
+exploração no ponto salvo. No menu inicial, ENTER carrega um espaço existente
+(ou começa no primeiro quando não há saves) e BACKSPACE inicia uma nova campanha
+com escolha de espaço. O primeiro save automático nasce ao concluir o prólogo.
 
 Ao vencer a Babosa e retornar da batalha, a recompensa abre um aviso no mesmo
 estilo das placas: **Chave do alçapão**. Ele confirma a vitória, a obtenção da

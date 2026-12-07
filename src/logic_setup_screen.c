@@ -201,8 +201,15 @@ bool logic_setup_update(LogicSetupScreen *screen, const Team *team, unsigned int
         }
         return false;
     }
-        int direction = (input_direction_pressed(INPUT_DIR_UP) || ui_nav_up()) ? -1
-            : (input_direction_pressed(INPUT_DIR_DOWN) || ui_nav_down()) ? 1 : 0;
+    if (input_back_pressed() || clicked(&screen->pointer, back_box)) return true;
+    bool unlocked = (*solved & (1u << selected)) != 0;
+    int focus_count = unlocked ? 7 : 4;
+    if (IsKeyPressed(KEY_TAB) || input_direction_pressed(INPUT_DIR_DOWN) || ui_nav_down())
+        screen->focus = (screen->focus+1)%focus_count;
+    if (input_direction_pressed(INPUT_DIR_UP) || ui_nav_up())
+        screen->focus = (screen->focus+focus_count-1)%focus_count;
+    if (screen->focus == 0 && (input_horizontal_pressed() || ui_nav_left() || ui_nav_right())) {
+        int direction = (input_direction_pressed(INPUT_DIR_RIGHT) || ui_nav_right()) ? 1 : -1;
         screen->selected = (selected+direction+team->count)%team->count;
         assign_question(screen, screen->selected);
         return false;

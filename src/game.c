@@ -11,6 +11,11 @@
 #include <stdio.h>
 #include <time.h>
 
+/* As verificações trocam apenas o diretório para não tocar no progresso real. */
+#ifndef PXP_SAVE_DIRECTORY
+#define PXP_SAVE_DIRECTORY "data/saves"
+#endif
+
 static void change_screen(Game *game, GameScreen screen)
 {
     game->screen = screen;
@@ -43,6 +48,179 @@ static void update_run_clock(Game *game)
     if (!game->run.active || game->screen == GAME_ENDING || game->screen == GAME_DEFEAT) return;
     double dt = GetFrameTime();
     if (dt > 0) game->run.elapsed += dt;
+}
+
+/* Copia somente o que deve sobreviver ao fechamento; diálogos e cursores ficam de fora. */
+static void capture_save(const Game *game, SaveData *data)
+{
+    *data = (SaveData){0};
+    snprintf(data->player_name, sizeof data->player_name, "%s", game->campaign.player_name);
+    data->trainer = game->campaign.trainer;
+    data->has_team = game->campaign.has_team;
+    data->has_formula = game->campaign.has_formula;
+    data->team = game->campaign.team;
+    data->inventory = game->campaign.inventory;
+    for (int i = 0; i < MAX_TEAM_SIZE; i++) {
+        data->formulas[i] = game->campaign.formulas[i];
+        data->boosted_move_indices[i] = game->campaign.boosted_move_indices[i];
+    }
+
+    data->run_active = game->run.active;
+    data->run_elapsed = game->run.elapsed;
+    data->run_damage = game->run.damage_taken;
+
+    const World *world = &game->world;
+    data->location = world->location;
+    data->feet = game->player.feet;
+    data->facing = game->player.facing;
+    data->water = world->water;
+    data->light = world->light;
+    data->maintenance_key = world->maintenance_key;
+    data->basement_visited = world->basement_visited;
+    data->alarm = world->alarm;
+    data->gate_unlocked = world->gate_unlocked;
+    data->guardian_defeated = world->guardian_defeated;
+    data->entrance_sign_read = world->entrance_sign_read;
+    data->canal_note = world->canal_note;
+    data->alarm_note = world->alarm_note;
+    data->north_channel = world->north_channel;
+    data->south_channel = world->south_channel;
+    data->drain_open = world->drain_open;
+    data->completed = world->completed;
+    for (int i = 0; i < WORLD_NPC_COUNT; i++) {
+        data->npc_introduced[i] = world->npc_introduced[i];
+        data->npc_help_thanked[i] = world->npc_help_thanked[i];
+    }
+    data->logic_move_mask = world->logic_move_mask;
+    data->relay_mask = world->relay_mask;
+    data->relay_attempts = world->relay_attempts;
+    data->relay_step = world->relay_step;
+    data->questions_seen_mask = game->logic_setup.questions_seen_mask;
+}
+
+/* Recompõe a sessão e recalcula limites/câmera a partir do local gravado. */
+static void apply_save(Game *game, const SaveData *data, int slot)
+{
+    game->campaign = (CampaignSession){0};
+    snprintf(game->campaign.player_name, sizeof game->campaign.player_name, "%s",
+             data->player_name);
+    game->campaign.trainer = data->trainer;
+    game->campaign.has_team = data->has_team;
+    game->campaign.has_formula = data->has_formula;
+    game->campaign.team = data->team;
+    game->campaign.inventory = data->inventory;
+    for (int i = 0; i < MAX_TEAM_SIZE; i++) {
+        game->campaign.formulas[i] = data->formulas[i];
+        game->campaign.boosted_move_indices[i] = data->boosted_move_indices[i];
+    }
+
+    game->run.active = data->run_active;
+    game->run.elapsed = data->run_elapsed;
+    game->run.damage_taken = data->run_damage;
+
+    world_init(&game->world);
+    World *world = &game->world;
+    world->water = data->water;
+    world->light = data->light;
+    world->maintenance_key = data->maintenance_key;
+    world->basement_visited = data->basement_visited;
+    world->alarm = data->alarm;
+    world->gate_unlocked = data->gate_unlocked;
+    world->guardian_defeated = data->guardian_defeated;
+    world->entrance_sign_read = data->entrance_sign_read;
+    world->canal_note = data->canal_note;
+    world->alarm_note = data->alarm_note;
+    world->north_channel = data->north_channel;
+    world->south_channel = data->south_channel;
+    world->drain_open = data->drain_open;
+    world->completed = data->completed;
+    for (int i = 0; i < WORLD_NPC_COUNT; i++) {
+        world->npc_introduced[i] = data->npc_introduced[i];
+        world->npc_help_thanked[i] = data->npc_help_thanked[i];
+    }
+    world->logic_move_mask = data->logic_move_mask;
+    world->relay_mask = data->relay_mask;
+    world->relay_attempts = data->relay_attempts;
+    world->relay_step = data->relay_step;
+
+    game->logic_setup = (LogicSetupScreen){0};
+    game->logic_setup.questions_seen_mask = data->questions_seen_mask;
+    game->battle_screen = (BattleScreen){0};
+    game->encounter = WORLD_ENCOUNTER_NONE;
+    game->general_menu = (GeneralMenu){0};
+    general_menu_init(&game->general_menu);
+
+    player_init(&game->player, data->trainer, data->feet);
+    game->player.facing = data->facing;
+    world_place(world, data->location, data->feet);
+
+    game->active_slot = slot;
+    game->pending_slot = -1;
+    change_screen(game, GAME_EXPLORATION);
+}
+
+bool game_can_save(const Game *game)
+{
+    if (!game) return false;
+    /* Combates, diálogos, quizzes e o desfecho usam telas próprias. */
+    if (game->screen != GAME_EXPLORATION || game->input_blocked) return false;
+    if (!game->campaign.has_team) return false;
+    if (game->world.dialogue_title || game->world.logic_quiz_open ||
+        game->world.relay_panel_open || game->world.completed) return false;
+    return true;
+}
+
+bool game_can_load(const Game *game)
+{
+    if (!game) return false;
+    if (game->screen == GAME_SAVE_SELECT) return true;
+    return game_can_save(game);
+}
+
+bool game_save_slot(Game *game, int slot)
+{
+    if (!game || slot < 0 || slot >= SAVE_SLOT_COUNT) return false;
+    if (!game_can_save(game)) return false;
+    SaveData data;
+    capture_save(game, &data);
+    if (!save_game_write(&game->saves, slot, &data)) return false;
+    game->active_slot = slot;
+    game->pending_slot = -1;
+    save_store_refresh(&game->saves);
+    return true;
+}
+
+bool game_load_slot(Game *game, int slot)
+{
+    if (!game || slot < 0 || slot >= SAVE_SLOT_COUNT) return false;
+    if (!game_can_load(game)) return false;
+    SaveData data;
+    if (!save_game_read(&game->saves, slot, &data)) return false;
+    apply_save(game, &data, slot);
+    save_store_refresh(&game->saves);
+    return true;
+}
+
+void game_begin_new_game(Game *game, int slot)
+{
+    if (!game) return;
+    if (slot < 0 || slot >= SAVE_SLOT_COUNT) slot = 0;
+    game->pending_slot = slot;
+    game->active_slot = -1;
+    game->campaign = (CampaignSession){0};
+    for (int i = 0; i < MAX_TEAM_SIZE; i++) game->campaign.boosted_move_indices[i] = -1;
+    game->run = (RunStats){0};
+    game->logic_setup = (LogicSetupScreen){0};
+    game->battle_screen = (BattleScreen){0};
+    game->encounter = WORLD_ENCOUNTER_NONE;
+    world_init(&game->world);
+    intro_screen_init(&game->intro);
+    name_entry_init(&game->name_entry);
+    player_init(&game->player, TRAINER_MALE, world_spawn());
+    world_snap_camera(&game->world, game->player.feet);
+    general_menu_init(&game->general_menu);
+    trainer_select_screen_init(&game->trainer_select);
+    change_screen(game, GAME_TRAINER_SELECT);
 }
 
 static Team guardian_team(WorldEncounter encounter)
@@ -143,6 +321,15 @@ void game_init(Game *game)
     audio_init(&game->audio);
     srand((unsigned int)time(NULL));
     menu_screen_init(&game->menu);
+    general_menu_init(&game->general_menu);
+    save_select_screen_init(&game->save_select);
+    save_store_init(&game->saves, PXP_SAVE_DIRECTORY);
+#ifdef PXP_RESET_SAVES
+    for (int i = 0; i < SAVE_SLOT_COUNT; i++) save_game_remove(&game->saves, i);
+    save_store_refresh(&game->saves);
+#endif
+    game->active_slot = -1;
+    game->pending_slot = -1;
     player_assets_load(&game->player_assets);
     trainer_select_assets_load(&game->trainer_select_assets);
     intro_assets_load(&game->intro_assets);
@@ -155,8 +342,8 @@ void game_init(Game *game)
     player_init(&game->player, TRAINER_MALE, world_spawn());
 }
 
-/* Só intercepta saídas da partida; ESC ainda fecha diálogos e submenus primeiro. */
-static bool escape_leaves_session(const Game *game)
+/* ESC abre o menu geral e Start ombros abrem a saída apenas fora de diálogos e submenus. */
+static bool general_menu_allowed(const Game *game)
 {
     if (game->screen == GAME_EXPLORATION)
         return !game->world.dialogue_title && !game->world.logic_quiz_open &&
@@ -170,6 +357,46 @@ static bool escape_leaves_session(const Game *game)
         return !ended && (screen->setup_side >= 0 || screen->menu == BATTLE_MENU_ROOT || forced);
     }
     return false;
+}
+
+/* E no menu Time troca duas posições do time; apply_menu_reorder ajusta a liderança. */
+static void swap_plant_order(Team *team, int a, int b)
+{
+    if (!team || a < 0 || b < 0 || a == b ||
+        a >= team->count || b >= team->count || a >= MAX_TEAM_SIZE || b >= MAX_TEAM_SIZE)
+        return;
+    Plant temp = team->plants[a];
+    team->plants[a] = team->plants[b];
+    team->plants[b] = temp;
+}
+
+static void swap_formula_order(LogicFormula *formulas, int *moves, int a, int b)
+{
+    LogicFormula formula = formulas[a];
+    formulas[a] = formulas[b];
+    formulas[b] = formula;
+    int move = moves[a];
+    moves[a] = moves[b];
+    moves[b] = move;
+}
+
+static void apply_menu_reorder(Game *game, Team *team, int from, int to)
+{
+    if (!team || from == to) return;
+    int active = team->active_index;
+    swap_plant_order(team, from, to);
+    if (game->screen == GAME_BATTLE) {
+        /* Em combate, reordenar a mochila não troca a planta em campo. */
+        if (active == from) team->active_index = to;
+        else if (active == to) team->active_index = from;
+        swap_formula_order(game->battle_screen.battle.formulas[0],
+                           game->battle_screen.battle.boosted_move_indices[0], from, to);
+    } else {
+        /* Fora de batalha, a ordem da lista define quem entra em campo. */
+        team->active_index = 0;
+        swap_formula_order(game->campaign.formulas,
+                           game->campaign.boosted_move_indices, from, to);
+    }
 }
 
 static Rectangle exit_confirm_button(int index)
@@ -234,7 +461,8 @@ static void draw_exit_confirm(const Game *game)
 
 static void update_screens(Game *game)
 {
-    if (game->screen == GAME_MENU || game->screen == GAME_LEADERBOARD ||
+    if (game->screen == GAME_MENU || game->screen == GAME_SAVE_SELECT ||
+        game->screen == GAME_LEADERBOARD ||
         game->screen == GAME_TRAINER_SELECT || game->screen == GAME_NAME_ENTRY ||
         game->screen == GAME_BATTLE ||
         game->screen == GAME_ENDING || game->screen == GAME_DEFEAT ||
@@ -253,6 +481,7 @@ static void update_screens(Game *game)
             game->campaign.has_team=false;
             game->campaign.has_formula=false;
             game->campaign.team=(Team){0};
+            Inventory_Init(&game->campaign.inventory);
             game->logic_setup = (LogicSetupScreen){0};
             for (int i = 0; i < MAX_TEAM_SIZE; i++) game->campaign.boosted_move_indices[i] = -1;
             game->run = (RunStats){0};
@@ -276,6 +505,17 @@ static void update_screens(Game *game)
             change_screen(game, GAME_NAME_ENTRY);
         } else if (action == INTRO_FINISH && intro_screen_team(&game->intro, &game->campaign.team)) {
             game->campaign.has_team = true;
+            /* O primeiro save nasce quando nome e time já formam uma campanha retomável. */
+            if (game->pending_slot >= 0) {
+                game->active_slot = game->pending_slot;
+                SaveData data;
+                capture_save(game, &data);
+                if (save_game_write(&game->saves, game->active_slot, &data))
+                    save_store_refresh(&game->saves);
+                else
+                    game->active_slot = -1;
+                game->pending_slot = -1;
+            }
             change_screen(game, GAME_EXPLORATION);
         }
         if (!transition_input_down()) game->input_blocked = false;
@@ -289,10 +529,24 @@ static void update_screens(Game *game)
         if (!transition_input_down()) game->input_blocked = false;
         return;
     }
+    if (game->screen == GAME_EXPLORATION && general_menu_allowed(game)) {
+        bool open_save = IsKeyPressed(KEY_F2);
+        bool open_load = IsKeyPressed(KEY_F3);
+        if (open_save || open_load) {
+            save_store_refresh(&game->saves);
+            general_menu_open_page(&game->general_menu,
+                                   open_save ? GENERAL_MENU_PAGE_SAVE : GENERAL_MENU_PAGE_LOAD);
+            audio_play(&game->audio,SFX_UI_CONFIRM);
+            return;
+        }
+    }
+    if ((input_back_pressed() || IsKeyPressed(KEY_F1)) && general_menu_allowed(game)) {
+        general_menu_open(&game->general_menu);
+        audio_play(&game->audio,SFX_UI_CONFIRM);
+        return;
+    }
     bool shoulder_exit = game->screen == GAME_BATTLE && input_shoulders_pressed();
-    if ((input_start_pressed() || shoulder_exit ||
-         (input_back_pressed() && !input_gamepad_active()))
-        && escape_leaves_session(game)) {
+    if ((input_start_pressed() || shoulder_exit) && general_menu_allowed(game)) {
         game->exit_confirm_open = true;
         game->exit_confirm_cursor = 0;
         game->input_blocked = true;
@@ -304,14 +558,55 @@ static void update_screens(Game *game)
             MenuAction action = menu_screen_update(&game->menu, true);
             if (action == MENU_ACTION_EXIT) game->exit_requested = true;
             if (action == MENU_ACTION_CAMPAIGN) {
+                save_store_refresh(&game->saves);
+                if (save_store_has_any(&game->saves)) {
+                    save_select_screen_begin(&game->save_select, &game->saves,
+                                             SAVE_SELECT_MODE_LOAD);
+                    change_screen(game, GAME_SAVE_SELECT);
+                } else {
+                    /* Sem saves, o 1º espaço é reservado e a abertura segue o fluxo antigo. */
+                    game->pending_slot = save_store_first_empty(&game->saves);
+                    leaderboard_screen_begin(&game->leaderboard);
+                    change_screen(game, GAME_LEADERBOARD);
+                }
+            } else if (action == MENU_ACTION_NEW_GAME) {
+                save_store_refresh(&game->saves);
+                if (save_store_has_any(&game->saves)) {
+                    save_select_screen_begin(&game->save_select, &game->saves,
+                                             SAVE_SELECT_MODE_NEW);
+                    change_screen(game, GAME_SAVE_SELECT);
+                } else {
+                    game_begin_new_game(game, save_store_first_empty(&game->saves));
+                }
+            } else if (action == MENU_ACTION_LEADERBOARD) {
                 leaderboard_screen_begin(&game->leaderboard);
                 change_screen(game, GAME_LEADERBOARD);
+            }
+            break;
+        }
+        case GAME_SAVE_SELECT: {
+            SaveSelectAction action = save_select_screen_update(&game->save_select,
+                                                                &game->saves, true);
+            if (action == SAVE_SELECT_ACTION_BACK) {
+                change_screen(game, GAME_MENU);
+            } else if (action == SAVE_SELECT_ACTION_CONFIRM) {
+                int slot = game->save_select.cursor;
+                if (game->save_select.mode == SAVE_SELECT_MODE_LOAD) {
+                    if (!game_load_slot(game, slot))
+                        snprintf(game->save_select.message,
+                                 sizeof game->save_select.message,
+                                 "Não foi possível carregar o espaço %d.", slot + 1);
+                } else {
+                    game_begin_new_game(game, slot);
+                }
             }
             break;
         }
         case GAME_LEADERBOARD: {
             LeaderboardScreenAction action = leaderboard_screen_update(&game->leaderboard, true, GetFrameTime());
             if (action == LEADERBOARD_SCREEN_PLAY) {
+                if (game->pending_slot < 0)
+                    game->pending_slot = save_store_first_empty(&game->saves);
                 trainer_select_screen_init(&game->trainer_select);
                 change_screen(game, GAME_TRAINER_SELECT);
             } else if (action == LEADERBOARD_SCREEN_BACK) {
@@ -345,9 +640,7 @@ static void update_screens(Game *game)
                 finish_run(game); /* Encerra antes da tela de conclusão. */
                 result_screen_begin(&game->result);
                 change_screen(game, GAME_ENDING);
-            } else if (input_back_pressed() || input_start_pressed()) {
-                change_screen(game, GAME_MENU);
-            } else if (!game->world.completed) {
+            } else {
                 float dt = GetFrameTime();
                 player_update(&game->player, &game->world, dt);
                 world_follow_camera(&game->world, game->player.feet, dt);
@@ -418,6 +711,56 @@ static void update_screens(Game *game)
 void game_update(Game *game)
 {
     input_map_begin_frame(GetFrameTime());
+    if (game->general_menu.open) {
+        Team *menu_team = game->screen == GAME_BATTLE
+            ? &game->battle_screen.battle.player_team : &game->campaign.team;
+        bool can_save = game_can_save(game);
+        bool can_load = game_can_load(game);
+        GeneralMenuAction action = general_menu_update(&game->general_menu, !game->input_blocked,
+                                                       menu_team, &game->campaign.inventory,
+                                                       &game->saves, can_save, can_load);
+        int reorder_from = -1;
+        int reorder_to = -1;
+        if (general_menu_take_reorder(&game->general_menu, &reorder_from, &reorder_to))
+            apply_menu_reorder(game, menu_team, reorder_from, reorder_to);
+        if (action == GENERAL_MENU_ACTION_CLOSE) audio_play(&game->audio,SFX_UI_BACK);
+        else if (action == GENERAL_MENU_ACTION_EXIT_TO_MENU) {
+            game->run.active = false;
+            change_screen(game,GAME_MENU);
+        } else if (action == GENERAL_MENU_ACTION_EXIT_GAME) {
+            game->exit_requested = true;
+        } else if (action == GENERAL_MENU_ACTION_SAVE) {
+            int slot = game->general_menu.requested_slot;
+            game->general_menu.requested_slot = -1;
+            if (slot >= 0 && slot < SAVE_SLOT_COUNT) {
+                if (game_save_slot(game, slot)) {
+                    audio_play(&game->audio,SFX_UI_CONFIRM);
+                    snprintf(game->general_menu.message,
+                             sizeof game->general_menu.message,
+                             "Progresso salvo no espaço %d.", slot + 1);
+                } else {
+                    audio_play(&game->audio,SFX_UI_BACK);
+                    snprintf(game->general_menu.message,
+                             sizeof game->general_menu.message,
+                             "Não foi possível salvar agora.");
+                }
+            }
+        } else if (action == GENERAL_MENU_ACTION_LOAD) {
+            int slot = game->general_menu.requested_slot;
+            game->general_menu.requested_slot = -1;
+            if (slot >= 0 && slot < SAVE_SLOT_COUNT) {
+                if (game_load_slot(game, slot)) {
+                    audio_play(&game->audio,SFX_UI_CONFIRM);
+                } else {
+                    audio_play(&game->audio,SFX_UI_BACK);
+                    snprintf(game->general_menu.message,
+                             sizeof game->general_menu.message,
+                             "Não foi possível carregar o espaço %d.", slot + 1);
+                }
+            }
+        }
+        return;
+    }
     GameAudioSnapshot before = game_audio_capture(game);
     update_run_clock(game);
     /* O bloqueio de transição também protege os botões das telas de resultado. */
@@ -441,6 +784,9 @@ void game_draw(const Game *game)
                 game->encounter == WORLD_ENCOUNTER_ALOE ? "Depósito" : "Viveiro");
             break;
         case GAME_MENU: menu_screen_draw(ui, &game->menu, &game->trainer_select_assets.ui); break;
+        case GAME_SAVE_SELECT:
+            save_select_screen_draw(ui, &game->save_select, &game->saves);
+            break;
         case GAME_LEADERBOARD:
             leaderboard_screen_draw(ui, &game->trainer_select_assets.ui,
                                     &game->trainer_select_assets.background, &game->leaderboard);
@@ -479,6 +825,12 @@ void game_draw(const Game *game)
                     &game->logic_setup,&game->campaign.team,game->world.logic_move_mask);
             break;
         }
+    }
+    if (game->general_menu.open) {
+        const Team *menu_team = game->screen == GAME_BATTLE
+            ? &game->battle_screen.battle.player_team : &game->campaign.team;
+        general_menu_draw(ui, &game->general_menu, menu_team, &game->campaign.inventory,
+                          &game->saves, game_can_save(game), game_can_load(game));
     }
     if (game->exit_confirm_open) draw_exit_confirm(game);
 }

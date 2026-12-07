@@ -41,9 +41,18 @@ static void click(Game *game, int x, int y)
     tick(game);
 }
 
+static void clear_saves(Game *game)
+{
+    for (int i = 0; i < SAVE_SLOT_COUNT; i++) save_game_remove(&game->saves, i);
+    save_store_refresh(&game->saves);
+    game->pending_slot = -1;
+}
+
 static void campaign(Game *game)
 {
     assert(game->screen == GAME_MENU);
+    /* Sem saves, ENTER abre o ranking e inicia uma campanha nova no 1º espaço. */
+    clear_saves(game);
     key(game, KEY_ENTER);
     for (int i = 0; i < 20; i++) tick(game);
     assert(game->screen == GAME_LEADERBOARD && !game->input_blocked);
@@ -56,10 +65,10 @@ static void campaign(Game *game)
 static void leave_session(Game *game)
 {
     key(game, KEY_ESCAPE);
-    assert(game->exit_confirm_open && game->screen == GAME_EXPLORATION);
-    key(game, KEY_RIGHT);
+    assert(game->general_menu.open && game->screen == GAME_EXPLORATION);
+    game->general_menu.cursor = GENERAL_MENU_EXIT_TO_MENU;
     key(game, KEY_ENTER);
-    assert(!game->exit_confirm_open && game->screen == GAME_MENU);
+    assert(!game->general_menu.open && game->screen == GAME_MENU);
 }
 
 static void check_botanical_walk(Game *game)

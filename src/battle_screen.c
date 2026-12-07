@@ -14,6 +14,7 @@
 static const Color ink = {28, 58, 46, 255};
 static const Color paper = {253, 245, 216, 255};
 
+static const int move_keys[MAX_MOVES] = {KEY_ONE, KEY_TWO, KEY_THREE};
 static const int switch_keys[MAX_TEAM_SIZE] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR};
 static const char *const switch_labels[MAX_TEAM_SIZE] = {"1", "2", "3", "4"};
 

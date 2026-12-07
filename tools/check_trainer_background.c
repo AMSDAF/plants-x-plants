@@ -62,6 +62,8 @@ static void confirm_campaign_name(Game *game)
 
 int main(void)
 {
+    assert(DirectoryExists("build/trainer_selection_preview") ||
+           MakeDirectory("build/trainer_selection_preview") == 0);
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
     SetTraceLogLevel(LOG_WARNING);
     InitWindow(1280,720,"Verificacao do fundo da selecao");
@@ -104,7 +106,7 @@ int main(void)
     assert(game.trainer_select.selected == TRAINER_FEMALE);
     key(&game,KEY_ENTER);
     confirm_campaign_name(&game);
-    assert(game.screen == GAME_EXPLORATION);
+    assert(game.screen == GAME_INTRO);
     game.trainer_select.background_time = 127.99f;
     trainer_select_screen_update(&game.trainer_select,false,.1f);
     assert(fabsf(game.trainer_select.background_time-.09f)<.001f);
