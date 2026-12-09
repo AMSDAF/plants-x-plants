@@ -87,12 +87,34 @@ O jogador escolhe três plantas no prólogo entre Trevo, Hera Venenosa, Pimenta,
 Cacto, Orquídea e Planta Carnívora. Babosa e Girassol são os bosses do depósito e
 do viveiro e não aparecem entre as opções iniciais. O catálogo contém somente
 essas oito espécies. Os guardiões lutam sozinhos, sem reservas, contra as três plantas do jogador.
-Babosa tem 230 HP, 57 ATQ e 60 DEF; Casca Grossa aumenta a defesa em 1,0x
-por uso até 3,0x (180 DEF). Girassol tem 250 HP, 65 ATQ e 80 DEF; Raio Solar
-tem poder 80 e precisão de 30%. O buff lógico é exclusivo do jogador:
-os guardiões não recebem fórmula nem golpe fortalecido. Cada espécie usa
-diretamente os atributos base do catálogo.
+No nível 1, Babosa tem 120 HP, 60 ATQ e 120 DEF e entra na campanha no nível 6;
+Casca Grossa aumenta a defesa em 0,5x por uso até 2,0x. Girassol tem 160 HP,
+90 ATQ e 50 DEF e entra no nível 10; Fotossíntese aumenta o ataque em 0,25x por
+uso até 1,5x, e Raio Solar tem poder 80 e precisão de 30%.
+O buff lógico é exclusivo do jogador: os guardiões não recebem fórmula nem golpe
+fortalecido. Os atributos base do catálogo valem no nível 1 e crescem conforme as
+regras de progressão.
 Cada espécie tem três golpes, incluindo buffs/debuffs de atributo quando disponíveis.
+
+## Níveis e experiência
+
+As plantas começam no nível 1 e vão até o 50. Os atributos do catálogo são a
+base: a cada nível adicional, ataque, defesa e velocidade recebem 2% do valor
+base, e a vida recebe 1% mais 1. O XP para o próximo nível é `nível³`. Ao
+derrotar uma planta inimiga, a planta ativa do jogador ganha
+`valor da espécie × nível do inimigo ÷ 7 × multiplicador`, truncado. O valor da
+espécie é o campo `base_experience` do catálogo. Babosa e Girassol são lutas de
+chefe, com multiplicador 1,5; a Babosa entra no nível 6 e o Girassol no nível 10.
+Níveis e XP aparecem nos detalhes da equipe e o nível também é exibido na arena.
+
+## Dinheiro
+
+Cada espécie tem um valor `base_money` no catálogo. Ao vencer um encontro, a
+campanha recebe o maior `base_money × nível` entre as plantas derrotadas, sem
+multiplicador de chefe. Os valores são baixos: a Babosa no nível 6 entrega $60 e
+o Girassol no nível 10 entrega $100. O total aparece no menu geral de pausa e na
+tela final da campanha. O dinheiro é salvo junto do progresso e
+zerado ao iniciar uma nova campanha. Ele ainda não é gasto em lojas.
 
 A montagem de reserva da interface de batalha continua disponível como alternativa
 interna de duas a quatro plantas, usando somente as seis iniciais. Na campanha,
@@ -147,7 +169,7 @@ atributo exibem o aumento ou redução correspondente e não causam dano direto.
 
 - **Girassol (guardião):** recupera 30% da vida máxima a cada três turnos próprios; seu terceiro golpe aumenta o ataque em 1x, até 3x do valor inicial.
 - **Babosa (guardião):** depois de receber dano de um golpe, recupera 25% do dano sofrido naquele golpe (arredondado para baixo).
-- **Trevo:** dobra a chance crítica dos próprios golpes, limitada a 100%; seu terceiro golpe aumenta a velocidade em 0,5x, até 2x do valor inicial.
+- **Trevo:** dobra a chance crítica dos próprios golpes, limitada a 100%, e dobra o erro dos golpes de dano inimigos contra ele, com precisão mínima de 35%; seu terceiro golpe aumenta a velocidade em 0,5x, até 2x do valor inicial.
 - **Hera Venenosa:** ao receber um golpe físico, tem 30% de chance de envenenar quem atacou; seu terceiro golpe aumenta a defesa em 0,5x, até 2,5x do valor inicial.
 - **Pimenta:** gera um fruto a cada dois turnos próprios em campo. O terceiro golpe consome um fruto e tem 30% de chance de causar Queimadura; seu segundo golpe aumenta o ataque em 0,5x, até 2x do valor inicial. O contador aparece enquanto ela está ativa.
 - **Cacto:** devolve 20% do dano recebido de golpes físicos; seu terceiro golpe reduz a defesa adversária em passos de 0,5x, até acumular 2x da defesa inicial.
@@ -167,15 +189,15 @@ mas `Plant_AddStatus` rejeita a segunda aplicação do mesmo tipo. Os tipos
 disponíveis são Veneno, Queimadura, Sorte, Paralisado, Hospedeiro e buffs de
 velocidade, ataque, defesa e precisão. Ao fim do turno da planta ativa, Veneno
 causa dano igual a 1/8 da vida máxima e Queimadura causa 1/16. Hospedeiro causa
-1/16 da vida máxima em dano e cura a planta ativa adversária pela quantidade de
+1/10 da vida máxima em dano e cura a planta ativa adversária pela quantidade de
 vida efetivamente perdida; o efeito permanece na planta afetada mesmo quando ela
 volta à reserva e só termina quando a planta que o aplicou é derrotada.
 Paralisado bloqueia ataque e troca e consome a próxima ação da planta
 afetada, independentemente de qual lado esteja jogando; então o efeito acaba.
 A aplicação guarda duração em turnos e um valor:
-`PLANT_STATUS_LUCK` usa 2,0 para dobrar a chance crítica quando esse efeito for
-conectado ao cálculo de combate; status de buff guardam o multiplicador do
-atributo. Duração 0 significa permanente, e `Plant_TickStatuses` reduz durações
+`PLANT_STATUS_LUCK` usa 2,0 para dobrar a chance crítica e também dobra o erro
+de quem ataca a planta afetada, com piso de 35% de precisão; status de buff
+guardam o multiplicador do atributo. Duração 0 significa permanente, e `Plant_TickStatuses` reduz durações
 temporárias e remove as expiradas. `Team_Restore` limpa todos os status.
 
 `Battle_ApplyStatus` aplica um status a uma planta viva durante uma batalha em
@@ -223,8 +245,8 @@ cmake --build build --target plants_x_plants battle_check name_entry_check menu_
 ```
 
 `battle_check` verifica atributos das oito espécies, as seis iniciais sem bosses,
-os golpes e as tabelas-verdade, além de ações inválidas,
-trocas, derrota, substituição pela IA, vitória e restauração. `name_entry_check`
+os golpes, as tabelas-verdade e a progressão de níveis/XP, além de ações
+inválidas, trocas, derrota, substituição pela IA, vitória e restauração. `name_entry_check`
 percorre a campanha com guardiões e progresso. `menu_screen_check` confere a
 entrada direta na seleção, teclas mantidas, retorno à tela inicial e encerramento.
 O modo de batalha independente e seus recursos exclusivos foram removidos.

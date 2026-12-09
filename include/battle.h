@@ -69,10 +69,14 @@ typedef struct {
     BattleStateEnum state;
     LogicFormula formulas[2][MAX_TEAM_SIZE]; /* Índice 1 permanece sem buff lógico. */
     int boosted_move_indices[2][MAX_TEAM_SIZE]; /* -1 mantém todos os golpes normais. */
-    char last_message[128];
+    char last_message[512];
     BattleMoveFeedback feedback;
     int damage_taken; /* Dano real recebido pelo lado 0 neste combate. */
+    float experience_multiplier; /* 1,0 normal; 1,5 em lutas de chefe. */
+    unsigned int experience_award_mask; /* Evita premiar a mesma derrota duas vezes. */
 } BattleState;
+
+#define BOSS_EXPERIENCE_MULTIPLIER 1.5f
 
 void Battle_Init(BattleState *battle, Team player_team, Team enemy_team);
 LogicEvaluation Battle_EvaluateFormula(const BattleState *battle, int side, LogicFormula formula);
@@ -82,6 +86,8 @@ int Battle_GetFormulaPowerBonus(LogicOperator operator);
 int Battle_GetMovePower(const BattleState *battle, int side, int move_index);
 int Battle_GetPlantMovePower(const BattleState *battle, int side, int plant_index, int move_index);
 int Battle_GetCriticalChance(const Plant *attacker, const Move *move);
+/* Precisão efetiva contra o alvo ativo; Sorte do Trevo dobra o erro do atacante. */
+int Battle_GetMoveAccuracy(const BattleState *battle, int side, int move_index);
 int Battle_CanUseMove(const BattleState *battle, int side, int plant_index, int move_index);
 int Battle_ApplyStatus(BattleState *battle, int side, int plant_index,
                        PlantStatusType type, int remaining_turns, float value);

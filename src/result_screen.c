@@ -89,7 +89,7 @@ static void label(const UiTheme *ui, const SelectionUiAssets *fonts, const char 
 void result_screen_draw(const UiTheme *ui, const SelectionUiAssets *fonts,
                         const TrainerBackgroundAssets *background, const IntroAssets *plants,
                         const ResultScreen *screen, const Team *team, const char *player_name,
-                        bool defeated, const char *location)
+                        bool defeated, const char *location, int money)
 {
     trainer_background_draw_dimmed(background,screen->elapsed);
     const Color ink = SELECTION_INK, cream = SELECTION_CREAM;
@@ -135,6 +135,8 @@ void result_screen_draw(const UiTheme *ui, const SelectionUiAssets *fonts,
                                                  : "Se errar ou desistir, perderá todo o progresso.")
                            : "A vila está em boas mãos. Essa vitória também é delas!",
         (Rectangle){155,292,970,30},24,ink);
+    if (!defeated)
+        label(ui,fonts,TextFormat("Carteira: $ %d",money),(Rectangle){155,576,970,26},22,ink);
     int count = team->count > MAX_TEAM_SIZE ? MAX_TEAM_SIZE : team->count;
     if (count < 0) count = 0;
     float spacing = count > 0 ? fminf(250,900.0f/count) : 250;

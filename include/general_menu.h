@@ -60,7 +60,8 @@ GeneralMenuAction general_menu_update(GeneralMenu *menu, bool accept_input,
                                       const SaveStore *saves, bool can_save, bool can_load);
 void general_menu_draw(const UiTheme *ui, const GeneralMenu *menu,
                        const Team *team, const Inventory *inventory,
-                       const SaveStore *saves, bool can_save, bool can_load);
+                       const SaveStore *saves, bool can_save, bool can_load,
+                       int money);
 
 /* Retira um pedido de reordenação gerado por E; o coordenador aplica a troca. */
 bool general_menu_take_reorder(GeneralMenu *menu, int *from, int *to);

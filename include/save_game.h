@@ -23,6 +23,7 @@ typedef struct {
     Inventory inventory;
     LogicFormula formulas[MAX_TEAM_SIZE];
     int boosted_move_indices[MAX_TEAM_SIZE];
+    int money;
 
     bool run_active;
     double run_elapsed;

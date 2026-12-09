@@ -60,6 +60,7 @@ static void capture_save(const Game *game, SaveData *data)
     data->has_formula = game->campaign.has_formula;
     data->team = game->campaign.team;
     data->inventory = game->campaign.inventory;
+    data->money = game->campaign.money;
     for (int i = 0; i < MAX_TEAM_SIZE; i++) {
         data->formulas[i] = game->campaign.formulas[i];
         data->boosted_move_indices[i] = game->campaign.boosted_move_indices[i];
@@ -109,6 +110,7 @@ static void apply_save(Game *game, const SaveData *data, int slot)
     game->campaign.has_formula = data->has_formula;
     game->campaign.team = data->team;
     game->campaign.inventory = data->inventory;
+    game->campaign.money = data->money;
     for (int i = 0; i < MAX_TEAM_SIZE; i++) {
         game->campaign.formulas[i] = data->formulas[i];
         game->campaign.boosted_move_indices[i] = data->boosted_move_indices[i];
@@ -226,7 +228,11 @@ void game_begin_new_game(Game *game, int slot)
 static Team guardian_team(WorldEncounter encounter)
 {
     Team team = {0};
-    Team_SelectSpecies(&team,0,encounter == WORLD_ENCOUNTER_ALOE ? SPECIES_ALOE : SPECIES_SUNFLOWER);
+    SpeciesId species = encounter == WORLD_ENCOUNTER_ALOE ? SPECIES_ALOE : SPECIES_SUNFLOWER;
+    int level = species == SPECIES_ALOE ? ALOE_BOSS_LEVEL : SUNFLOWER_BOSS_LEVEL;
+    Team_SelectSpecies(&team,0,species);
+    Plant_SetLevel(&team.plants[0],level);
+    team.plants[0].current_hp = team.plants[0].max_hp;
     return team;
 }
 
@@ -251,6 +257,10 @@ static void start_encounter(Game *game, WorldEncounter encounter)
         .draft = {LOGIC_OWN_LOW_HP, LOGIC_ENEMY_STATUS, LOGIC_AND}
     };
     Battle_Init(&screen->battle, team, guardian_team(encounter));
+    /* Babosa e Girassol são lutas de chefe. */
+    screen->battle.experience_multiplier =
+        encounter == WORLD_ENCOUNTER_ALOE || encounter == WORLD_ENCOUNTER_SUNFLOWER
+            ? BOSS_EXPERIENCE_MULTIPLIER : 1.0f;
     LogicFormula initial_formula = {LOGIC_OWN_LOW_HP, LOGIC_ENEMY_STATUS, LOGIC_AND};
     for (int i = 0; i < team.count; i++) {
         screen->battle.formulas[0][i] = game->campaign.has_formula
@@ -281,10 +291,24 @@ static void remember_battle_team(Game *game)
     }
 }
 
+/* Vitória contra uma equipe: usa o maior valor final entre as plantas derrotadas. */
+static int battle_money_reward(const Team *enemy)
+{
+    int reward = 0;
+    if (!enemy) return 0;
+    int count = enemy->count > MAX_TEAM_SIZE ? MAX_TEAM_SIZE : enemy->count;
+    for (int i = 0; i < count; i++) {
+        int value = Plant_GetMoneyReward(&enemy->plants[i]);
+        if (value > reward) reward = value;
+    }
+    return reward;
+}
+
 static void leave_encounter(Game *game)
 {
     remember_battle_team(game);
     if (game->battle_screen.battle.state == BATTLE_STATE_PLAYER_WIN) {
+        game->campaign.money += battle_money_reward(&game->battle_screen.battle.enemy_team);
         world_finish_encounter(&game->world, game->encounter);
     } else {
         player_init(&game->player, game->campaign.trainer, world_spawn());
@@ -781,7 +805,8 @@ void game_draw(const Game *game)
                 &game->intro_assets,&game->result,
                 game->screen == GAME_DEFEAT ? &game->battle_screen.battle.player_team : &game->campaign.team,
                 game->campaign.player_name,game->screen == GAME_DEFEAT,
-                game->encounter == WORLD_ENCOUNTER_ALOE ? "Depósito" : "Viveiro");
+                game->encounter == WORLD_ENCOUNTER_ALOE ? "Depósito" : "Viveiro",
+                game->campaign.money);
             break;
         case GAME_MENU: menu_screen_draw(ui, &game->menu, &game->trainer_select_assets.ui); break;
         case GAME_SAVE_SELECT:
@@ -830,7 +855,8 @@ void game_draw(const Game *game)
         const Team *menu_team = game->screen == GAME_BATTLE
             ? &game->battle_screen.battle.player_team : &game->campaign.team;
         general_menu_draw(ui, &game->general_menu, menu_team, &game->campaign.inventory,
-                          &game->saves, game_can_save(game), game_can_load(game));
+                          &game->saves, game_can_save(game), game_can_load(game),
+                          game->campaign.money);
     }
     if (game->exit_confirm_open) draw_exit_confirm(game);
 }

@@ -8,6 +8,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int boss_level(SpeciesId boss)
+{
+    return boss == SPECIES_ALOE ? ALOE_BOSS_LEVEL : SUNFLOWER_BOSS_LEVEL;
+}
+
+/* XP que uma planta no nível 1 recebe ao derrotar a Babosa. */
+static int aloe_experience_reward(void)
+{
+    Plant aloe = Plant_CreateFromSpecies(SPECIES_ALOE);
+    Plant_SetLevel(&aloe, ALOE_BOSS_LEVEL);
+    return Plant_GetExperienceReward(&aloe, BOSS_EXPERIENCE_MULTIPLIER);
+}
+
 static int play(int a, int b, int c, SpeciesId boss, unsigned int seed, int first_move_only)
 {
     srand(seed);
@@ -16,6 +29,11 @@ static int play(int a, int b, int c, SpeciesId boss, unsigned int seed, int firs
     Team_SelectSpecies(&player,1,PlantData_GetStarter(b)->id);
     Team_SelectSpecies(&player,2,PlantData_GetStarter(c)->id);
     Team_SelectSpecies(&enemy,0,boss);
+    Plant_SetLevel(&enemy.plants[0],boss_level(boss));
+    enemy.plants[0].current_hp = enemy.plants[0].max_hp;
+    /* No teste do Girassol, a planta que derrotou a Babosa recebe o XP dessa vitória. */
+    if (boss == SPECIES_SUNFLOWER)
+        Plant_AddExperience(&player.plants[0],aloe_experience_reward());
     BattleState battle;
     Battle_Init(&battle,player,enemy);
     for (int turn = 0; turn < 300; turn++) {
@@ -60,7 +78,8 @@ static void check_limits(void)
         Team_SelectSpecies(&player,0,SPECIES_CLOVER);
         Team_SelectSpecies(&player,1,SPECIES_CACTUS);
         Team_SelectSpecies(&enemy,0,boss);
-        enemy.plants[0].current_hp -= 50;
+        Plant_SetLevel(&enemy.plants[0],boss_level(boss));
+        enemy.plants[0].current_hp = enemy.plants[0].max_hp - 50;
         BattleState battle;
         Battle_Init(&battle,player,enemy);
         int own_turns = 0;
@@ -100,6 +119,8 @@ static void check_limits(void)
     Team player = {0}, enemy = {0};
     Team_SelectSpecies(&player,0,SPECIES_CLOVER);
     Team_SelectSpecies(&enemy,0,SPECIES_ALOE);
+    Plant_SetLevel(&enemy.plants[0],ALOE_BOSS_LEVEL);
+    enemy.plants[0].current_hp = enemy.plants[0].max_hp;
     player.plants[0].moves[0].accuracy = 100;
     player.plants[0].moves[0].critical_chance = 0;
     BattleState aloe;
@@ -117,6 +138,11 @@ int main(int argc, char **argv)
     check_limits();
     int first_move_only = argc > 1 && strcmp(argv[1],"--first-move") == 0;
     int report_only = argc > 1 && strcmp(argv[1],"--report") == 0;
+    Plant sample = Plant_CreateFromSpecies(SPECIES_CLOVER);
+    int aloe_reward = aloe_experience_reward();
+    Plant_AddExperience(&sample,aloe_reward);
+    printf("Simulacao: Babosa Nv %d concede %d XP; uma planta Nv 1 chega ao Nv %d com %d XP.\n",
+           ALOE_BOSS_LEVEL,aloe_reward,sample.level,sample.experience);
     int failures = 0;
     for (SpeciesId boss = SPECIES_SUNFLOWER; boss <= SPECIES_ALOE; boss++) {
         int wins = 0, total = 0, stalled = 0, worst = 101, survivors = 0;

@@ -9,6 +9,105 @@
 #include <math.h>
 #include <string.h>
 
+/* Cada nível soma 2% do atributo; a vida usa 1% mais 1 por nível. */
+#define PLANT_STAT_GROWTH_RATE 0.02f
+#define PLANT_HP_GROWTH_RATE 0.01f
+#define PLANT_HP_GROWTH_FLAT 1.0f
+
+static int clamp_level(int level)
+{
+    if (level < PLANT_MIN_LEVEL) return PLANT_MIN_LEVEL;
+    if (level > PLANT_MAX_LEVEL) return PLANT_MAX_LEVEL;
+    return level;
+}
+
+static int level_stat(int base, int level)
+{
+    int steps = clamp_level(level) - PLANT_MIN_LEVEL;
+    if (steps <= 0) return base;
+    return base + (int)lroundf(base * PLANT_STAT_GROWTH_RATE * steps);
+}
+
+static int level_hp(int base, int level)
+{
+    int steps = clamp_level(level) - PLANT_MIN_LEVEL;
+    if (steps <= 0) return base;
+    return base + (int)lroundf((base * PLANT_HP_GROWTH_RATE + PLANT_HP_GROWTH_FLAT) * steps);
+}
+
+int Plant_GetExperienceToNextLevel(int level)
+{
+    if (level < PLANT_MIN_LEVEL || level >= PLANT_MAX_LEVEL) return 0;
+    return level * level * level;
+}
+
+int Plant_GetExperienceReward(const Plant *defeated, float multiplier)
+{
+    if (!defeated || !isfinite(multiplier) || multiplier <= 0) return 0;
+    const SpeciesData *data = PlantData_GetSpecies((SpeciesId)defeated->id);
+    if (!data || data->base_experience <= 0) return 0;
+    int level = clamp_level(defeated->level);
+    int reward = (int)(((double)data->base_experience * level / 7.0) * multiplier);
+    return reward > 0 ? reward : 1;
+}
+
+int Plant_GetMoneyReward(const Plant *defeated)
+{
+    if (!defeated) return 0;
+    const SpeciesData *data = PlantData_GetSpecies((SpeciesId)defeated->id);
+    if (!data || data->base_money <= 0) return 0;
+    return data->base_money * clamp_level(defeated->level);
+}
+
+void Plant_SetLevel(Plant *plant, int level)
+{
+    if (!plant) return;
+    const SpeciesData *data = PlantData_GetSpecies((SpeciesId)plant->id);
+    if (!data) return;
+
+    int target = clamp_level(level);
+    if (plant->level == target && plant->max_hp > 0) return;
+
+    int new_max_hp = level_hp(data->base_hp, target);
+    int new_attack = level_stat(data->base_attack, target);
+    int new_defense = level_stat(data->base_defense, target);
+    int new_speed = level_stat(data->base_speed, target);
+
+    plant->attack += new_attack - plant->base_attack;
+    plant->defense += new_defense - plant->base_defense;
+    plant->speed += new_speed - plant->base_speed;
+    plant->level = target;
+    plant->max_hp = new_max_hp;
+    plant->base_attack = new_attack;
+    plant->base_defense = new_defense;
+    plant->base_speed = new_speed;
+
+    if (plant->current_hp > plant->max_hp) plant->current_hp = plant->max_hp;
+}
+
+int Plant_AddExperience(Plant *plant, int amount)
+{
+    if (!plant || amount <= 0 || plant->level >= PLANT_MAX_LEVEL) return 0;
+
+    int levels_gained = 0;
+    plant->experience += amount;
+    while (plant->level < PLANT_MAX_LEVEL) {
+        int needed = Plant_GetExperienceToNextLevel(plant->level);
+        if (needed <= 0 || plant->experience < needed) break;
+        plant->experience -= needed;
+        int was_alive = Plant_IsAlive(plant);
+        int old_max_hp = plant->max_hp;
+        Plant_SetLevel(plant, plant->level + 1);
+        if (was_alive) {
+            plant->current_hp += plant->max_hp - old_max_hp;
+            if (plant->current_hp > plant->max_hp) plant->current_hp = plant->max_hp;
+        }
+        levels_gained++;
+    }
+    if (plant->level >= PLANT_MAX_LEVEL) plant->experience = 0;
+    return levels_gained;
+}
+
 Plant Plant_CreateFromSpecies(int species_id) {
     const SpeciesData *base = PlantData_GetSpecies((SpeciesId)species_id);
     Plant plant = {0};
@@ -21,16 +120,19 @@ Plant Plant_CreateFromSpecies(int species_id) {
 
     plant.id = base->id;
     strcpy(plant.name_pt, base->name_pt);
+    plant.level = PLANT_MIN_LEVEL;
+    plant.experience = 0;
     
     // Usa diretamente os atributos definidos no catálogo da espécie
     plant.max_hp = base->base_hp;
-    plant.current_hp = plant.max_hp; // Começa com HP cheio
     plant.attack = base->base_attack;
     plant.defense = base->base_defense;
     plant.speed = base->base_speed;
     plant.base_attack = base->base_attack;
     plant.base_defense = base->base_defense;
     plant.base_speed = base->base_speed;
+    Plant_SetLevel(&plant, PLANT_MIN_LEVEL);
+    plant.current_hp = plant.max_hp; // Começa com HP cheio
     
     // Copia os golpes do catálogo para a instância
     for (int i = 0; i < MAX_MOVES; i++) {

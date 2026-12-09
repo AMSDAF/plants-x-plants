@@ -24,6 +24,10 @@ typedef enum {
 #define PLAYABLE_SPECIES_COUNT 6
 #define STARTER_SPECIES_COUNT PLAYABLE_SPECIES_COUNT
 
+/* Níveis dos guardiões na campanha. */
+#define ALOE_BOSS_LEVEL 6
+#define SUNFLOWER_BOSS_LEVEL 10
+
 // Estrutura para os dados base de uma espécie no catálogo
 typedef struct {
     SpeciesId id;
@@ -32,6 +36,8 @@ typedef struct {
     int base_attack;
     int base_defense;
     int base_speed;
+    int base_experience; /* Valor da espécie usado no cálculo de XP. */
+    int base_money;      /* Valor base multiplicado pelo nível ao premiar dinheiro. */
     Move moves[MAX_MOVES];
 } SpeciesData;
 

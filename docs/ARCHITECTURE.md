@@ -156,11 +156,13 @@ O movimento usa delta time limitado a 0,1 s por quadro. Teclas de eixos diferent
 | `include/plant.h` | Definir as estruturas de plantas, golpes e equipes, além das operações sobre esses dados. |
 | `src/plant.c` | Implementar a criação e a manipulação de plantas e equipes. |
 | `include/plant_data.h` | Declarar os IDs das oito espécies, o tamanho da lista inicial e o acesso aos dados e golpes. |
-| `src/plant_data.c` | Armazenar nomes, atributos e golpes provisórios de cada espécie e a lista explícita das seis iniciais. |
+| `src/plant_data.c` | Armazenar nomes, atributos, experiência e dinheiro base, além dos golpes provisórios de cada espécie e a lista explícita das seis iniciais. |
 
-O catálogo contém os dados usados para criar as plantas. A criação recebe somente o identificador da espécie e copia seus atributos base, sem progressão individual. Durante uma partida, cada planta possui seu próprio estado, como a vida atual.
+O catálogo contém os dados usados para criar as plantas. A criação recebe somente o identificador da espécie e copia seus atributos base no nível 1. Durante uma partida, cada planta possui seu próprio estado, como vida atual, nível e XP.
 
-Por exemplo: dois cactos podem partir dos mesmos atributos do catálogo, mas perder vida de forma independente.
+A progressão vai do nível 1 ao 50. Os atributos do catálogo são a base: cada nível adicional soma 2% do valor base a ataque, defesa e velocidade, enquanto a vida cresce 1% mais 1 por nível. O XP necessário para o próximo nível é `nível atual³`. Ao derrotar uma planta inimiga, a planta ativa do jogador recebe `valor da espécie × nível do inimigo ÷ 7 × multiplicador`, em que o valor da espécie é o campo `base_experience` do catálogo. Chefes usam multiplicador 1,5; Babosa e Girassol são os chefes da campanha e entram nos níveis 6 e 10, respectivamente. As plantas do jogador começam no nível 1. Cada espécie também possui `base_money`: ao vencer um encontro, o dinheiro recebido é o maior `base_money × nível` entre as plantas derrotadas, mantendo os valores baixos do protótipo (Babosa entrega $60 e Girassol, $100).
+
+Por exemplo: dois cactos podem partir dos mesmos atributos do catálogo, mas evoluir e perder vida de forma independente.
 
 `PlantData_GetStarter(index)` consulta a lista inicial sem depender da ordem dos
 IDs do catálogo e retorna `NULL` para índices inválidos. A introdução armazena
@@ -186,7 +188,7 @@ Todas as regras devem ser verificadas pelo módulo de combate, mesmo quando a in
 
 `Battle_PrepareRound` registra as ações dos dois lados e a ordem de velocidade; `Battle_ExecuteRoundStep` executa uma etapa por vez, e `Battle_FinishRound` aplica nocautes e substituições. `Battle_ExecuteRound` continua disponível como atalho para resolver a rodada inteira. A tela usa as etapas para exibir cada evento por 1,5 s depois da animação, permitindo adiantar por confirmação. Uma ação inválida não deve alterar a batalha nem consumir a rodada.
 
-A abertura oferece Trevo, Hera Venenosa, Pimenta, Cacto, Orquídea e Planta Carnívora, com três escolhas distintas obrigatórias. O catálogo definitivo contém oito espécies; Girassol e Babosa são os bosses e ficam fora da seleção inicial. Cada guardião luta sozinho; sua resistência é definida nos atributos de Babosa e Girassol em `plant_data.c`.
+A abertura oferece Trevo, Hera Venenosa, Pimenta, Cacto, Orquídea e Planta Carnívora, com três escolhas distintas obrigatórias. O catálogo definitivo contém oito espécies; Girassol e Babosa são os bosses e ficam fora da seleção inicial. Cada guardião luta sozinho; sua resistência vem dos atributos de Babosa e Girassol em `plant_data.c`, já ajustados para os níveis 6 e 10. A vitória em uma luta de chefe concede XP com multiplicador 1,5.
 Cada planta pode associar duas condições e um operador a um golpe de dano.
 Sem aquisição, o índice é -1. `battle.c` avalia a fórmula e valida bônus e
 bloqueio apenas quando há um golpe lógico selecionado. `game.c` aplica as

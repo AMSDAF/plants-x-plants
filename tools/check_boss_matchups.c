@@ -21,6 +21,11 @@ typedef struct {
     long long rounds_to_win;
 } MatchupResult;
 
+static int boss_level(SpeciesId boss)
+{
+    return boss == SPECIES_ALOE ? ALOE_BOSS_LEVEL : SUNFLOWER_BOSS_LEVEL;
+}
+
 static BattleAction planned_player_action(const BattleState *battle)
 {
     const Team *team = &battle->player_team;
@@ -48,6 +53,15 @@ static int simulate(SpeciesId species, SpeciesId boss, unsigned int seed, Matchu
     Team player = {0}, enemy = {0};
     Team_SelectSpecies(&player, 0, species);
     Team_SelectSpecies(&enemy, 0, boss);
+    Plant_SetLevel(&enemy.plants[0], boss_level(boss));
+    enemy.plants[0].current_hp = enemy.plants[0].max_hp;
+    /* No duelo contra o Girassol, a planta já derrotou a Babosa e recebeu o XP dessa vitória. */
+    if (boss == SPECIES_SUNFLOWER) {
+        Plant aloe = Plant_CreateFromSpecies(SPECIES_ALOE);
+        Plant_SetLevel(&aloe, ALOE_BOSS_LEVEL);
+        Plant_AddExperience(&player.plants[0],
+                            Plant_GetExperienceReward(&aloe, BOSS_EXPERIENCE_MULTIPLIER));
+    }
 
     BattleState battle;
     Battle_Init(&battle, player, enemy);
@@ -203,6 +217,12 @@ int main(void)
         const char *boss_name = PlantData_GetSpecies(bosses[b])->name_pt;
         printf("\n=== %s ===\n", boss_name);
         print_table(sorted, boss_name);
+        int total_wins = 0;
+        for (int i = 0; i < STARTER_SPECIES_COUNT; i++)
+            total_wins += results[i].wins;
+        printf("Taxa geral 1x1: %d/%u (%.2f%%).\n",
+               total_wins, STARTER_SPECIES_COUNT * DUEL_SEEDS,
+               100.0 * total_wins / (STARTER_SPECIES_COUNT * DUEL_SEEDS));
         printf("Mais HP da planta: %s (%.1f). Menos HP do boss: %s (%.1f). "
                "Menos turnos por vitoria: %s (%.1f).\n",
                PlantData_GetSpecies(best_plant_hp->species)->name_pt, plant_hp_score(best_plant_hp),

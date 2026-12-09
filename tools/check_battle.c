@@ -6,6 +6,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void check_logic_truth_tables(BattleState battle)
@@ -213,6 +214,62 @@ static void check_host_lifetime(void)
                                   &source_side,&source_index));
 }
 
+/* Hospedeiro aplicado por uma Orquídea que cai na mesma ação não permanece no alvo. */
+static void check_host_cleared_when_source_falls(void)
+{
+    int found = 0;
+    for (unsigned int seed = 0; seed < 100 && !found; seed++) {
+        Team player = {0}, enemy = {0};
+        assert(Team_SelectSpecies(&player,0,SPECIES_ORCHID));
+        assert(Team_SelectSpecies(&player,1,SPECIES_CLOVER));
+        assert(Team_SelectSpecies(&enemy,0,SPECIES_SUNFLOWER));
+        BattleState battle;
+        Battle_Init(&battle,player,enemy);
+        Plant *orchid = &battle.player_team.plants[0];
+        orchid->current_hp = 1;
+        orchid->moves[0].accuracy = 100;
+        assert(Plant_AddStatus(orchid,PLANT_STATUS_POISON,0,1.0f));
+        battle.current_turn = 0;
+        srand(seed);
+        assert(Battle_ExecuteMove(&battle,0));
+        assert(!Plant_IsAlive(orchid));
+        assert(!Plant_HasStatus(&battle.enemy_team.plants[0],PLANT_STATUS_HOST));
+        if (strstr(battle.last_message,"Orquídea aplicou Hospedeiro.")) {
+            found = 1;
+            assert(strstr(battle.last_message,"Orquídea caiu e o Hospedeiro terminou."));
+        }
+    }
+    assert(found);
+    srand(1);
+}
+
+/* Sorte do Trevo dobra o erro adversário e nunca deixa a precisão abaixo de 35%. */
+static void check_luck_accuracy(void)
+{
+    Team player = {0}, enemy = {0};
+    assert(Team_SelectSpecies(&player,0,SPECIES_CLOVER));
+    assert(Team_SelectSpecies(&enemy,0,SPECIES_CACTUS));
+    BattleState battle;
+    Battle_Init(&battle,player,enemy);
+    Plant *cactus = &battle.enemy_team.plants[0];
+    cactus->moves[0].accuracy = 100;
+    assert(Battle_GetMoveAccuracy(&battle,1,0) == 100);
+    cactus->moves[0].accuracy = 90;
+    assert(Battle_GetMoveAccuracy(&battle,1,0) == 80);
+    cactus->moves[0].accuracy = 70;
+    assert(Battle_GetMoveAccuracy(&battle,1,0) == 40);
+    cactus->moves[0].accuracy = 60;
+    assert(Battle_GetMoveAccuracy(&battle,1,0) == 35);
+    cactus->moves[0].accuracy = 0;
+    assert(Battle_GetMoveAccuracy(&battle,1,0) == 0);
+
+    assert(Plant_RemoveStatus(&battle.player_team.plants[0],PLANT_STATUS_LUCK));
+    cactus->moves[0].accuracy = 90;
+    assert(Battle_GetMoveAccuracy(&battle,1,0) == 90);
+    cactus->moves[0].accuracy = 60;
+    assert(Battle_GetMoveAccuracy(&battle,1,0) == 60);
+}
+
 /* Regressões: não prende o último combatente nem gasta velocidade sem benefício. */
 static void check_balance_fixes(void)
 {
@@ -253,6 +310,8 @@ static void check_balance_fixes(void)
     assert(AI_GetActionForSide(&battle,0,&index) == AI_ACTION_MOVE && index != 2);
     assert(Team_SelectSpecies(&enemy,0,SPECIES_ORCHID));
     Battle_Init(&battle,player,enemy);
+    /* A IA só usa o buff de velocidade quando ainda é mais lenta que o alvo. */
+    battle.player_team.plants[0].speed = battle.enemy_team.plants[0].speed - 1;
     assert(AI_GetActionForSide(&battle,0,&index) == AI_ACTION_MOVE && index == 2);
     player = (Team){0};
     assert(Team_SelectSpecies(&player,0,SPECIES_POISON_IVY));
@@ -262,6 +321,110 @@ static void check_balance_fixes(void)
     assert(AI_GetActionForSide(&battle,0,&index) == AI_ACTION_MOVE && index != 2);
 }
 
+static int total_experience(const Plant *plant)
+{
+    int total = plant->experience;
+    for (int level = PLANT_MIN_LEVEL; level < plant->level; level++)
+        total += Plant_GetExperienceToNextLevel(level);
+    return total;
+}
+
+/* Confere níveis, curva de XP, recompensa e premiação após a derrota. */
+static void check_level_progression(void)
+{
+    const SpeciesData *cactus = PlantData_GetSpecies(SPECIES_CACTUS);
+    Plant plant = Plant_CreateFromSpecies(SPECIES_CACTUS);
+    assert(plant.level == PLANT_MIN_LEVEL && plant.experience == 0);
+    assert(plant.max_hp == cactus->base_hp && plant.attack == cactus->base_attack);
+
+    assert(Plant_GetExperienceToNextLevel(1) == 1);
+    assert(Plant_GetExperienceToNextLevel(2) == 8);
+    assert(Plant_GetExperienceToNextLevel(3) == 27);
+    assert(Plant_GetExperienceToNextLevel(PLANT_MAX_LEVEL) == 0);
+
+    Plant_SetLevel(&plant, 10);
+    assert(plant.level == 10 && plant.max_hp > cactus->base_hp);
+    assert(plant.base_attack > cactus->base_attack && plant.attack == plant.base_attack);
+    Plant_SetLevel(&plant, PLANT_MIN_LEVEL);
+    assert(plant.max_hp == cactus->base_hp && plant.base_attack == cactus->base_attack);
+
+    assert(Plant_AddExperience(&plant, 1) == 1);
+    assert(plant.level == 2 && plant.experience == 0);
+    assert(Plant_AddExperience(&plant, 8) == 1);
+    assert(plant.level == 3 && plant.experience == 0);
+    assert(Plant_AddExperience(&plant, 9) == 0);
+    assert(plant.level == 3 && plant.experience == 9);
+    assert(Plant_AddExperience(&plant, 2000000) > 0);
+    assert(plant.level == PLANT_MAX_LEVEL && plant.experience == 0);
+    assert(Plant_AddExperience(&plant, 1000) == 0);
+
+    Plant defeated = Plant_CreateFromSpecies(SPECIES_ALOE);
+    Plant_SetLevel(&defeated, ALOE_BOSS_LEVEL);
+    int normal = Plant_GetExperienceReward(&defeated, 1.0f);
+    int boss = Plant_GetExperienceReward(&defeated, BOSS_EXPERIENCE_MULTIPLIER);
+    int expected_boss = (int)(PlantData_GetSpecies(SPECIES_ALOE)->base_experience *
+                              ALOE_BOSS_LEVEL / 7.0 * BOSS_EXPERIENCE_MULTIPLIER);
+    assert(normal == (int)(PlantData_GetSpecies(SPECIES_ALOE)->base_experience * ALOE_BOSS_LEVEL / 7.0));
+    assert(boss == expected_boss);
+    assert(normal > 0 && boss > normal);
+    assert(Plant_GetExperienceReward(NULL, 1.0f) == 0);
+    assert(Plant_GetExperienceReward(&defeated, 0) == 0);
+
+    /* Dinheiro: valor da espécie × nível; Babosa $60 e Girassol $100. */
+    Plant aloe_money = Plant_CreateFromSpecies(SPECIES_ALOE);
+    Plant_SetLevel(&aloe_money, ALOE_BOSS_LEVEL);
+    assert(Plant_GetMoneyReward(&aloe_money) == 60);
+    Plant sunflower_money = Plant_CreateFromSpecies(SPECIES_SUNFLOWER);
+    Plant_SetLevel(&sunflower_money, SUNFLOWER_BOSS_LEVEL);
+    assert(Plant_GetMoneyReward(&sunflower_money) == 100);
+    assert(Plant_GetMoneyReward(NULL) == 0);
+
+    /* Uma planta no nível 1 que derrota a Babosa sobe conforme a curva de XP. */
+    int expected_level = PLANT_MIN_LEVEL;
+    int expected_experience = boss;
+    while (expected_level < PLANT_MAX_LEVEL) {
+        int needed = Plant_GetExperienceToNextLevel(expected_level);
+        if (expected_experience < needed) break;
+        expected_experience -= needed;
+        expected_level++;
+    }
+    Plant trained = Plant_CreateFromSpecies(SPECIES_CLOVER);
+    assert(trained.level == PLANT_MIN_LEVEL);
+    assert(Plant_AddExperience(&trained, boss) == expected_level - PLANT_MIN_LEVEL);
+    assert(trained.level == expected_level && trained.experience == expected_experience);
+
+    /* A restauração de equipe preserva nível/XP e limpa apenas o estado de combate. */
+    Team restored = {0};
+    assert(Team_SelectSpecies(&restored, 0, SPECIES_CACTUS));
+    assert(Plant_AddExperience(&restored.plants[0], 36) == 3);
+    int restored_level = restored.plants[0].level;
+    int restored_experience = restored.plants[0].experience;
+    restored.plants[0].current_hp = 1;
+    restored.plants[0].attack += 5;
+    Team_Restore(&restored);
+    assert(restored.plants[0].level == restored_level && restored_level == 4);
+    assert(restored.plants[0].experience == restored_experience);
+    assert(restored.plants[0].current_hp == restored.plants[0].max_hp);
+    assert(restored.plants[0].attack == restored.plants[0].base_attack);
+
+    Team player = {0}, enemy = {0};
+    assert(Team_SelectSpecies(&player, 0, SPECIES_CACTUS));
+    assert(Team_SelectSpecies(&enemy, 0, SPECIES_ALOE));
+    Plant_SetLevel(&enemy.plants[0], ALOE_BOSS_LEVEL);
+    BattleState battle;
+    Battle_Init(&battle, player, enemy);
+    battle.experience_multiplier = BOSS_EXPERIENCE_MULTIPLIER;
+    battle.enemy_team.plants[0].current_hp = 0;
+    int expected = Plant_GetExperienceReward(&enemy.plants[0], BOSS_EXPERIENCE_MULTIPLIER);
+    int before = total_experience(&battle.player_team.plants[0]);
+    Battle_CheckConditions(&battle);
+    assert(battle.state == BATTLE_STATE_PLAYER_WIN);
+    assert(total_experience(&battle.player_team.plants[0]) - before == expected);
+    Plant snapshot = battle.player_team.plants[0];
+    Battle_CheckConditions(&battle);
+    assert(memcmp(&snapshot, &battle.player_team.plants[0], sizeof snapshot) == 0);
+}
+
 int main(void)
 {
     check_balance_fixes();
@@ -269,6 +432,8 @@ int main(void)
     check_damage_taken();
     check_logic_conditions();
     check_host_lifetime();
+    check_host_cleared_when_source_falls();
+    check_luck_accuracy();
     /* Um guardião sozinho encerra a luta ao cair, sem pedir reserva. */
     for (int id = SPECIES_SUNFLOWER; id <= SPECIES_ALOE; id++) {
         Team players = {0}, boss = {0};
@@ -332,6 +497,7 @@ int main(void)
         assert(plant.attack == data->base_attack && plant.defense == data->base_defense);
         assert(plant.max_hp > 0 && plant.attack > 0 && plant.defense > 0);
         assert(plant.speed == data->base_speed);
+        assert(data->base_money > 0);
         for (int i = 0; i < MAX_MOVES; i++) {
             assert(strcmp(plant.moves[i].name, data->moves[i].name) == 0);
             assert(plant.moves[i].power == data->moves[i].power);
@@ -344,6 +510,7 @@ int main(void)
             assert(plant.moves[i].priority == data->moves[i].priority);
         }
     }
+    check_level_progression();
     Plant empty = {0}, invalid = Plant_CreateFromSpecies(-1);
     assert(memcmp(&empty, &invalid, sizeof(empty)) == 0);
     invalid = Plant_CreateFromSpecies(SPECIES_COUNT);
@@ -391,6 +558,6 @@ int main(void)
     assert(battle.enemy_team.active_index == 0);
     for (int i = 0; i < battle.enemy_team.count; i++)
         assert(battle.enemy_team.plants[i].current_hp == battle.enemy_team.plants[i].max_hp);
-    puts("PASS: 8 especies, 6 iniciais sem bosses, atributos/golpes, IDs invalidos, equipes, acoes invalidas, trocas, origem de Hospedeiro, derrota, substituicao pela IA, vitoria e restauracao.");
+    puts("PASS: 8 especies, 6 iniciais sem bosses, atributos/golpes, niveis/XP, precisao com Sorte, IDs invalidos, equipes, acoes invalidas, trocas, origem de Hospedeiro, derrota, substituicao pela IA, vitoria e restauracao.");
     return 0;
 }

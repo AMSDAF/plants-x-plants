@@ -11,6 +11,10 @@
 #define MAX_TEAM_SIZE 4
 #define MIN_TEAM_SIZE 2
 
+/* Progressão individual: nível 1 é o atributo base do catálogo. */
+#define PLANT_MIN_LEVEL 1
+#define PLANT_MAX_LEVEL 50
+
 typedef enum {
     PLANT_STATUS_POISON,
     PLANT_STATUS_BURN,
@@ -86,6 +90,8 @@ typedef struct {
 typedef struct {
     int id;                  // Identificador da espécie
     char name_pt[32];        // Nome da planta em português
+    int level;               // Nível atual (1 a 50)
+    int experience;          // XP acumulado dentro do nível atual
     
     // Atributos de Combate
     int max_hp;
@@ -135,5 +141,16 @@ void Plant_TickStatuses(Plant *plant);
 void Plant_ClearStatuses(Plant *plant);
 
 Plant Plant_CreateFromSpecies(int species_id);
+
+/* Progressão: cada nível seguinte exige nível³ de XP. */
+int Plant_GetExperienceToNextLevel(int level);
+/* Recompensa por derrotar uma planta, já com o multiplicador do encontro. */
+int Plant_GetExperienceReward(const Plant *defeated, float multiplier);
+/* Dinheiro da espécie multiplicado pelo nível da planta derrotada. */
+int Plant_GetMoneyReward(const Plant *defeated);
+/* Recalcula os atributos de nível preservando os ajustes temporários atuais. */
+void Plant_SetLevel(Plant *plant, int level);
+/* Adiciona XP, aplica os níveis alcançados e devolve quantos subiu. */
+int Plant_AddExperience(Plant *plant, int amount);
 
 #endif

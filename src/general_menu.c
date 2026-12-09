@@ -470,7 +470,8 @@ static void draw_team_row(const UiTheme *ui, const GeneralMenu *menu, const Team
     }
 
     Color name_color = Plant_IsAlive(plant) ? menu_ink : Fade(menu_ink, 0.5f);
-    ui_text_bold(ui, plant->name_pt, (int)row.x + 16, (int)row.y + 8, 22, name_color);
+    ui_text_bold(ui, TextFormat("%s · Nv %d", plant->name_pt, plant->level),
+                 (int)row.x + 16, (int)row.y + 8, 22, name_color);
 
     if (active) {
         const char *tag = "ATIVO";
@@ -521,7 +522,8 @@ static void draw_team_detail(const UiTheme *ui, const GeneralMenu *menu, const T
     int right_x = (int)page_content.x + 270;
     int y = (int)page_content.y + 16;
 
-    ui_text_bold(ui, plant->name_pt, left_x, y, 26, menu_ink);
+    ui_text_bold(ui, TextFormat("%s · Nv %d", plant->name_pt, plant->level),
+                 left_x, y, 26, menu_ink);
     y += 36;
 
     char line[96];
@@ -538,6 +540,13 @@ static void draw_team_detail(const UiTheme *ui, const GeneralMenu *menu, const T
     ui_text(ui, line, left_x, y, 17, menu_ink);
     y += 22;
     snprintf(line, sizeof line, "Velocidade: %d", plant->speed);
+    ui_text(ui, line, left_x, y, 17, menu_ink);
+    y += 22;
+    int needed = Plant_GetExperienceToNextLevel(plant->level);
+    if (needed > 0)
+        snprintf(line, sizeof line, "XP: %d/%d", plant->experience, needed);
+    else
+        snprintf(line, sizeof line, "XP: nível máximo");
     ui_text(ui, line, left_x, y, 17, menu_ink);
     y += 28;
 
@@ -1051,13 +1060,26 @@ GeneralMenuAction general_menu_update(GeneralMenu *menu, bool accept_input,
     return GENERAL_MENU_ACTION_NONE;
 }
 
+static void draw_money_badge(const UiTheme *ui, int money)
+{
+    Rectangle badge = {356, 68, 162, 34};
+    DrawRectangleRounded(badge, 0.35f, 6, menu_row_focus);
+    DrawRectangleRoundedLinesEx(badge, 0.35f, 6, 2, Fade(menu_orange, 0.75f));
+    const char *text = TextFormat("Carteira: $ %d", money);
+    int width = ui_measure_bold(ui, text, 16);
+    ui_text_bold(ui, text, (int)(badge.x + (badge.width - width) * 0.5f),
+                 (int)badge.y + 9, 16, menu_ink);
+}
+
 void general_menu_draw(const UiTheme *ui, const GeneralMenu *menu,
                        const Team *team, const Inventory *inventory,
-                       const SaveStore *saves, bool can_save, bool can_load)
+                       const SaveStore *saves, bool can_save, bool can_load,
+                       int money)
 {
     if (!menu->open) return;
     DrawRectangle(0, 0, GAME_SCREEN_WIDTH, GAME_SCREEN_HEIGHT, Fade((Color){10, 22, 16, 255}, 0.74f));
     ui_botanical_panel(ui, menu_panel);
+    draw_money_badge(ui, money);
     switch (menu->page) {
         case GENERAL_MENU_PAGE_MAIN:
             draw_main_page(ui, menu);

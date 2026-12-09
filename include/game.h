@@ -44,6 +44,7 @@ typedef struct {
     Inventory inventory;
     LogicFormula formulas[MAX_TEAM_SIZE];
     int boosted_move_indices[MAX_TEAM_SIZE];
+    int money; /* Dinheiro acumulado nas vitórias da campanha. */
 } CampaignSession;
 
 /* Medição da partida: cronômetro da carta ao desfecho e dano acumulado. */

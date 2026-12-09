@@ -23,5 +23,5 @@ Rectangle result_screen_button_bounds(int index);
 void result_screen_draw(const UiTheme *ui, const SelectionUiAssets *fonts,
                         const TrainerBackgroundAssets *background, const IntroAssets *plants,
                         const ResultScreen *screen, const Team *team, const char *player_name,
-                        bool defeated, const char *location);
+                        bool defeated, const char *location, int money);
 #endif

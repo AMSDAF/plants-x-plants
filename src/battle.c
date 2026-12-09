@@ -209,7 +209,7 @@ static void apply_turn_statuses(BattleState *battle, int side, int plant_index)
         PlantStatusType type = plant->statuses[i].type;
         int denominator = type == PLANT_STATUS_POISON ? 8
                         : type == PLANT_STATUS_BURN ? 16
-                        : type == PLANT_STATUS_HOST ? 16 : 0;
+                        : type == PLANT_STATUS_HOST ? 10 : 0;
         if (denominator == 0) continue;
 
         int requested_damage = status_damage(plant, denominator);
@@ -424,6 +424,27 @@ int Battle_GetPlantMovePower(const BattleState *battle, int side, int plant_inde
     return move->power + Battle_GetFormulaPowerBonus(formula.operator);
 }
 
+/* Sorte do Trevo dobra o erro de quem o ataca, com piso de 35% de precisão. */
+int Battle_GetMoveAccuracy(const BattleState *battle, int side, int move_index)
+{
+    if (!battle || side < 0 || side > 1 || move_index < 0 || move_index >= MAX_MOVES) return 0;
+
+    const Team *attacker_team = side == 0 ? &battle->player_team : &battle->enemy_team;
+    const Team *defender_team = side == 0 ? &battle->enemy_team : &battle->player_team;
+    const Plant *attacker = active_plant(attacker_team);
+    const Plant *defender = active_plant(defender_team);
+    if (!attacker) return 0;
+
+    int accuracy = attacker->moves[move_index].accuracy;
+    /* Precisão zero desativa o golpe e não é afetada pela Sorte. */
+    if (accuracy <= 0) return 0;
+    if (defender && Plant_HasStatus(defender, PLANT_STATUS_LUCK)) {
+        accuracy = 100 - (100 - accuracy) * 2;
+        if (accuracy < 35) accuracy = 35;
+    }
+    return accuracy > 100 ? 100 : accuracy;
+}
+
 static int can_use_move_strict(const BattleState *battle, int side, int plant_index, int move_index)
 {
     if (!battle || battle->state != BATTLE_STATE_ONGOING || side < 0 || side > 1 ||
@@ -558,7 +579,8 @@ void Battle_Init(BattleState *battle, Team player_team, Team enemy_team)
     *battle = (BattleState){
         .player_team = player_team,
         .enemy_team = enemy_team,
-        .last_message = "A batalha começou!"
+        .last_message = "A batalha começou!",
+        .experience_multiplier = 1.0f
     };
     for (int i = 0; i < MAX_TEAM_SIZE; i++) {
         battle->formulas[0][i] =
@@ -648,7 +670,8 @@ int Battle_ExecuteMove(BattleState *battle, int move_index)
     }
     feedback.boosted = effective_move.power > move->power;
     if (attacker->id == SPECIES_PEPPER && move_index == 2) attacker->fruit_count--;
-    if (move->accuracy < 100 && rand() % 100 >= move->accuracy) {
+    const int accuracy = Battle_GetMoveAccuracy(battle, acting_side, move_index);
+    if (accuracy < 100 && rand() % 100 >= accuracy) {
         battle->feedback = feedback;
         snprintf(battle->last_message, sizeof(battle->last_message),
                  "%s errou %s!", attacker->name_pt, move->name);
@@ -715,6 +738,7 @@ int Battle_ExecuteMove(BattleState *battle, int move_index)
         snprintf(message, sizeof(message), "Cacto devolveu %d de dano.", reflected_damage);
         append_status_message(battle, message);
     }
+    int host_applied = 0;
     if (damage > 0 && attacker->id == SPECIES_ORCHID && Plant_IsAlive(defender)) {
         if (Plant_HasStatus(defender, PLANT_STATUS_HOST)) {
             append_status_message(battle, "O adversário já está com Hospedeiro.");
@@ -723,6 +747,7 @@ int Battle_ExecuteMove(BattleState *battle, int move_index)
                                           1 - acting_side, defender_team->active_index,
                                           PLANT_STATUS_HOST, 0, 1.0f)) {
             append_status_message(battle, "Orquídea aplicou Hospedeiro.");
+            host_applied = 1;
         } else {
             append_status_message(battle, "Orquídea não aplicou Hospedeiro desta vez.");
         }
@@ -747,6 +772,10 @@ int Battle_ExecuteMove(BattleState *battle, int move_index)
             append_status_message(battle, "O fruto incendiou o adversário.");
     }
     finish_action(battle, acting_side, acting_plant_index, attacker_team, defender_team);
+
+    /* Hospedeiro some quando a aplicadora cai; a mensagem precisa refletir isso. */
+    if (host_applied && !Plant_HasStatus(defender, PLANT_STATUS_HOST))
+        append_status_message(battle, "Orquídea caiu e o Hospedeiro terminou.");
 
     return 1;
 }
@@ -822,6 +851,30 @@ static void clear_host_from_fallen_source(BattleState *battle)
 void Battle_CheckConditions(BattleState *battle)
 {
     clear_host_from_fallen_source(battle);
+    /* Toda planta inimiga derrotada premia a planta do jogador em campo. */
+    if (battle->player_team.count > 0) {
+        Plant *rewarded = Team_GetActivePlant(&battle->player_team);
+        for (int i = 0; i < battle->enemy_team.count && i < 32; i++) {
+            unsigned int bit = 1u << i;
+            if (Plant_IsAlive(&battle->enemy_team.plants[i]) ||
+                (battle->experience_award_mask & bit))
+                continue;
+            battle->experience_award_mask |= bit;
+            if (!rewarded) continue;
+            int gained = Plant_GetExperienceReward(&battle->enemy_team.plants[i],
+                                                    battle->experience_multiplier);
+            int levels = Plant_AddExperience(rewarded, gained);
+            char message[128];
+            if (levels > 0)
+                snprintf(message, sizeof(message),
+                         "%s ganhou %d de XP e subiu para o nível %d!",
+                         rewarded->name_pt, gained, rewarded->level);
+            else
+                snprintf(message, sizeof(message), "%s ganhou %d de XP.",
+                         rewarded->name_pt, gained);
+            append_status_message(battle, message);
+        }
+    }
     if (!Team_HasLivingPlants(&battle->enemy_team)) {
         battle->state = BATTLE_STATE_PLAYER_WIN;
     } else if (!Team_HasLivingPlants(&battle->player_team)) {

@@ -351,7 +351,7 @@ static void capture_round_messages(BattleScreen *screen, const BattleState *befo
         } else snprintf(page,sizeof(page),"O golpe não acertou %s.",target->name_pt);
         append_round_message(screen,page);
     }
-    char extra[192];
+    char extra[512];
     snprintf(extra,sizeof(extra),"%s",fallback ? fallback : screen->battle.last_message);
     int start = 0, sentence = 0;
     size_t length = strlen(extra);
@@ -692,7 +692,8 @@ static void status(const BattleView *view, const BattleScreen *screen, int side,
     text(view,active->name_pt,bounds.x+28,bounds.y+22,28,ink);
     const char *label = side == 1 ? "Guardião" : battle_over(&screen->battle) ? "Sua equipe"
                         : screen->pending_action != BATTLE_PENDING_NONE ? "Em combate" : "Sua vez";
-    text(view,active->id == SPECIES_PEPPER ? TextFormat("%s · Frutos %d",label,active->fruit_count) : label,
+    const char *identity = TextFormat("Nv %d · %s", active->level, label);
+    text(view,active->id == SPECIES_PEPPER ? TextFormat("%s · Frutos %d",identity,active->fruit_count) : identity,
          bounds.x+28,bounds.y+49,22,ink);
     float shown_hp = battle_fx_hp(&screen->fx,side,team->active_index,active->current_hp);
     hp_bar((Rectangle){bounds.x+24,bounds.y+84,bounds.width-132,14},active,shown_hp);
@@ -806,7 +807,7 @@ static void menu_team(const BattleView *view, const BattleScreen *screen, bool f
         if (i >= team->count) { text_box(view,"Vaga livre",box,22,color); continue; }
         const Plant *plant = &team->plants[i];
         plant_sprite(view,plant,(Rectangle){box.x+9,box.y+7,38,46},false,Plant_IsAlive(plant) ? WHITE : GRAY);
-        const char *name = TextFormat("%s · %s",switch_labels[i],plant->name_pt);
+        const char *name = TextFormat("%s · Nv %d · %s",switch_labels[i],plant->level,plant->name_pt);
         text_box(view,name,(Rectangle){box.x+52,box.y+5,box.width-62,26},22,color);
         const char *state = i == team->active_index ? (Plant_IsAlive(plant) ? " · ativa" : " · derrotada")
                            : !Plant_IsAlive(plant) ? " · derrotada" : "";
@@ -913,7 +914,7 @@ static void status_overlay(const BattleView *view, const BattleState *battle)
             const Plant *plant = &team->plants[index];
             Rectangle card = {x,133+index*132,548,125};
             cell(card,Plant_IsAlive(plant),index == team->active_index);
-            text(view,TextFormat("%s%s",plant->name_pt,index == team->active_index ? " · ativa" : ""),x+12,card.y+5,24,ink);
+            text(view,TextFormat("%s · Nv %d%s",plant->name_pt,plant->level,index == team->active_index ? " · ativa" : ""),x+12,card.y+5,24,ink);
             text(view,TextFormat("HP %d/%d · ATQ %d · DEF %d · VEL %d",plant->current_hp,plant->max_hp,
                 plant->attack,plant->defense,plant->speed),x+12,card.y+32,20,ink);
             char effects[1024] = {0};
@@ -930,7 +931,7 @@ static void status_overlay(const BattleView *view, const BattleState *battle)
             text_wrap(view,effects,(Rectangle){x+12,card.y+58,524,65},20,ink);
         }
     }
-    text_wrap(view,"Hospedeiro: 1/16 da vida máxima do afetado por turno; esse dano cura a planta ativa adversária e o efeito só termina quando a aplicadora cai.",
+    text_wrap(view,"Hospedeiro: 1/10 da vida máxima do afetado por turno; esse dano cura a planta ativa adversária e o efeito só termina quando a aplicadora cai.",
               (Rectangle){76,668,1128,32},16,ink);
 }
 

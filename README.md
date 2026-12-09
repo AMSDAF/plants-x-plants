@@ -165,6 +165,12 @@ O combate é organizado em turnos e privilegia a combinação entre os atributos
 
 - Uma planta de cada equipe permanece ativa em campo.
 - As espécies possuem **vida (HP), ataque, defesa, velocidade e três golpes**.
+- As plantas sobem do **nível 1 ao 50**; derrotar inimigos concede XP e cada
+  nível aumenta os atributos. Babosa e Girassol são lutas de chefe com XP ampliado
+  e entram nos níveis 6 e 10, respectivamente.
+- Vencer encontros também rende **dinheiro**: cada espécie tem um valor base
+  multiplicado pelo nível. A Babosa entrega $60 e o Girassol, $100; o total
+  aparece no menu geral de pausa e é salvo com a campanha.
 - A velocidade define quem age primeiro no início do encontro.
 - Os golpes podem causar dano ou modificar atributos durante o combate.
 - Cada golpe tem uma chance específica de **acerto crítico**, que aumenta seu dano em **50%**.

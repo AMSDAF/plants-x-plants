@@ -226,8 +226,11 @@ int main(void)
     game.battle_screen.battle.state = BATTLE_STATE_PLAYER_WIN;
     game.battle_screen.fx.active = false;
     world_init(&game.world); game.world.location = WORLD_DEPOT;
+    Plant_SetLevel(&game.battle_screen.battle.enemy_team.plants[0],ALOE_BOSS_LEVEL);
+    int money_before = game.campaign.money;
     key(&game,KEY_ENTER);
     assert(game.screen == GAME_EXPLORATION && game.world.maintenance_key);
+    assert(game.campaign.money == money_before + 60);
     assert(game.world.dialogue_title && strcmp(game.world.dialogue_title,"Chave do alçapão") == 0);
     assert(strstr(game.world.dialogue_pages[0],"derrotou a Babosa"));
     assert(strstr(game.world.dialogue_pages[0],"Chave da Manutenção"));

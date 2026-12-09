@@ -15,7 +15,7 @@
 #endif
 
 #define SAVE_MAGIC 0x50585031u /* "PXP1" */
-#define SAVE_VERSION 1u
+#define SAVE_VERSION 3u
 
 typedef struct {
     uint32_t magic;
@@ -76,6 +76,11 @@ static void sanitize_save(SaveData *data)
     for (int i = 0; i < MAX_TEAM_SIZE; i++) {
         Plant *plant = &data->team.plants[i];
         plant->name_pt[sizeof plant->name_pt - 1] = '\0';
+        plant->level = clamp_int(plant->level, PLANT_MIN_LEVEL, PLANT_MAX_LEVEL);
+        if (plant->experience < 0) plant->experience = 0;
+        int needed = Plant_GetExperienceToNextLevel(plant->level);
+        if (needed > 0 && plant->experience >= needed) plant->experience = needed - 1;
+        if (plant->level >= PLANT_MAX_LEVEL) plant->experience = 0;
         plant->status_count = clamp_int(plant->status_count, 0, PLANT_STATUS_COUNT);
         for (int j = 0; j < PLANT_STATUS_COUNT; j++) {
             if (plant->statuses[j].type < 0 || plant->statuses[j].type >= PLANT_STATUS_COUNT)
@@ -84,6 +89,7 @@ static void sanitize_save(SaveData *data)
         data->boosted_move_indices[i] = clamp_int(data->boosted_move_indices[i], -1, MAX_MOVES - 1);
     }
     data->inventory.count = clamp_int(data->inventory.count, 0, INVENTORY_CAPACITY);
+    if (data->money < 0) data->money = 0;
     for (int i = 0; i < INVENTORY_CAPACITY; i++) {
         InventorySlot *slot = &data->inventory.slots[i];
         if (slot->item_id < 0 || slot->item_id >= ITEM_COUNT) {
