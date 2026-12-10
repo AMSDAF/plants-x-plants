@@ -12,6 +12,11 @@
 /* Cópia dos campos observados antes da atualização de um quadro. */
 typedef struct {
     GameScreen screen;
+    bool general_menu_open;
+    int general_menu_cursor;
+    GeneralMenuPage general_menu_page;
+    int general_menu_page_cursor;
+    int general_menu_detail_index;
     int result_cursor;
     unsigned int feedback_sequence;
     Trainer trainer_selected;

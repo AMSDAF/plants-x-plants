@@ -31,6 +31,11 @@ GameAudioSnapshot game_audio_capture(const Game *game)
     const BattleScreen *screen = &game->battle_screen;
     GameAudioSnapshot shot = {
         .screen = game->screen,
+        .general_menu_open = game->general_menu.open,
+        .general_menu_cursor = game->general_menu.cursor,
+        .general_menu_page = game->general_menu.page,
+        .general_menu_page_cursor = game->general_menu.page_cursor,
+        .general_menu_detail_index = game->general_menu.detail_index,
         .result_cursor = game->result.cursor,
         .feedback_sequence = screen->battle.feedback.sequence,
         .trainer_selected = game->trainer_select.selected,
@@ -106,6 +111,15 @@ static void react_screen_change(GameAudio *audio, GameScreen from, GameScreen to
 
 static void react_menus(GameAudio *audio, const GameAudioSnapshot *before, const Game *game)
 {
+    const GeneralMenu *menu = &game->general_menu;
+    if (before->general_menu_open && menu->open) {
+        if (menu->page != before->general_menu_page)
+            audio_play(audio, menu->page == GENERAL_MENU_PAGE_MAIN ? SFX_UI_BACK : SFX_UI_CONFIRM);
+        else if (menu->cursor != before->general_menu_cursor ||
+                 menu->page_cursor != before->general_menu_page_cursor ||
+                 menu->detail_index != before->general_menu_detail_index)
+            audio_play(audio, SFX_UI_MOVE);
+    }
     if (game->screen == GAME_TRAINER_SELECT && before->trainer_selected != game->trainer_select.selected)
         audio_play(audio, SFX_UI_MOVE);
     if (game->screen == GAME_NAME_ENTRY) {
