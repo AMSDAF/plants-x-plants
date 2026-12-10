@@ -736,6 +736,7 @@ void game_update(Game *game)
 {
     input_map_begin_frame(GetFrameTime());
     if (game->general_menu.open) {
+        GameAudioSnapshot before = game_audio_capture(game);
         Team *menu_team = game->screen == GAME_BATTLE
             ? &game->battle_screen.battle.player_team : &game->campaign.team;
         bool can_save = game_can_save(game);
@@ -752,6 +753,7 @@ void game_update(Game *game)
             game->run.active = false;
             change_screen(game,GAME_MENU);
         } else if (action == GENERAL_MENU_ACTION_EXIT_GAME) {
+            audio_play(&game->audio,SFX_UI_BACK);
             game->exit_requested = true;
         } else if (action == GENERAL_MENU_ACTION_SAVE) {
             int slot = game->general_menu.requested_slot;
@@ -783,6 +785,7 @@ void game_update(Game *game)
                 }
             }
         }
+        game_audio_react(game, &before);
         return;
     }
     GameAudioSnapshot before = game_audio_capture(game);
